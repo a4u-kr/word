@@ -932,6 +932,51 @@ h2 {
   }
 }
 
+/* ---------- 발음 속도 토글 (F7-1) ---------- */
+
+.speed-toggle .speed-state {
+  margin-inline-start: 4px;
+  padding: 2px var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+  font-size: 0.875rem;
+}
+
+.speed-toggle[aria-pressed="true"] {
+  border-color: var(--color-band);
+  background: var(--color-band);
+  color: var(--color-band-text);
+}
+
+.speed-toggle[aria-pressed="true"] .speed-state {
+  background: var(--color-primary);
+  color: var(--color-text);
+}
+
+.speed-toggle[aria-pressed="true"]:active:not(:disabled) {
+  background: var(--color-band);
+}
+
+.list-hero .speed-toggle {
+  margin-block-end: var(--space-3);
+}
+
+.listening-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-block-start: var(--space-1);
+}
+
+.listening-top [aria-controls="exit-confirmation"] {
+  margin-block-start: 0;
+}
+
+.listening-top #exit-confirmation {
+  flex-basis: 100%;
+}
+
 /* ---------- 보호자 (F5-2) ---------- */
 
 .notice-card {

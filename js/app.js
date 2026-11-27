@@ -142,9 +142,54 @@
     status.textContent = "이 브라우저는 발음 재생을 지원하지 않습니다";
   }
 
+  // ---------- 발음 속도 (F7-1) ----------
+  // 속도 값은 여기 한 곳에서만 바꾼다.
+  const SPEECH_RATES = { normal: 1.0, slow: 0.7 };
+  const speechKey = "wordstep.speech.v1";
+  const speedToggles = document.querySelectorAll(".speed-toggle");
+
+  // 저장소를 못 쓰거나 값이 이상하면 기본값 "보통"
+  function loadSpeechSpeed() {
+    try {
+      const data = JSON.parse(window.localStorage.getItem(speechKey));
+      return data && data.version === 1 && data.speed === "slow" ? "slow" : "normal";
+    } catch {
+      return "normal";
+    }
+  }
+
+  function saveSpeechSpeed(speed) {
+    try {
+      window.localStorage.setItem(speechKey, JSON.stringify({ version: 1, speed }));
+    } catch {
+      // 저장소를 못 쓰면 이번 실행 동안만 기억한다
+    }
+  }
+
+  let speechSpeed = loadSpeechSpeed();
+
+  function renderSpeedToggles() {
+    const slow = speechSpeed === "slow";
+    for (const toggle of speedToggles) {
+      toggle.hidden = !supportsSpeech;
+      toggle.setAttribute("aria-pressed", String(slow));
+      toggle.querySelector(".speed-state").textContent = slow ? "켜짐" : "꺼짐";
+    }
+  }
+
+  for (const toggle of speedToggles) {
+    toggle.addEventListener("click", () => {
+      speechSpeed = speechSpeed === "slow" ? "normal" : "slow";
+      saveSpeechSpeed(speechSpeed);
+      renderSpeedToggles();
+    });
+  }
+  renderSpeedToggles();
+
   function speakWord(english) {
     const utterance = new SpeechSynthesisUtterance(english);
     utterance.lang = "en-US";
+    utterance.rate = SPEECH_RATES[speechSpeed];
     currentUtterance = utterance;
     status.textContent = "";
 

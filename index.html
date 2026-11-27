@@ -135,6 +135,7 @@ cat 고양이</pre>
       <div class="list-hero">
         <h1 id="list-title">예시 단어장</h1>
         <p class="list-meta"><span id="word-count"></span> · <span id="list-learner"></span></p>
+        <button type="button" class="action-button btn-secondary speed-toggle" aria-pressed="false">🐢 천천히 듣기 <span class="speed-state">꺼짐</span></button>
         <ol id="stage-track" class="stage-track" aria-label="학습 단계 진행"></ol>
         <small id="guest-progress" hidden>손님은 진행이 저장되지 않아요</small>
         <p id="resume-notice" role="status" hidden></p>
@@ -188,7 +189,10 @@ cat 고양이</pre>
     </section>
     <section id="listening-view" aria-labelledby="listening-title" hidden>
       <h1 id="listening-title" tabindex="-1">듣기 시험</h1>
-      <button type="button" class="exit-learning btn-text" aria-controls="exit-confirmation" aria-expanded="false">나가기</button>
+      <div class="listening-top">
+        <button type="button" class="action-button btn-secondary speed-toggle" aria-pressed="false">🐢 천천히 듣기 <span class="speed-state">꺼짐</span></button>
+        <button type="button" class="exit-learning btn-text" aria-controls="exit-confirmation" aria-expanded="false">나가기</button>
+      </div>
       <div id="listening-batch" class="progress-row" hidden>
         <p id="listening-batch-info" hidden></p>
         <span class="progress-bar progress-bar-dark" aria-hidden="true"><span id="listening-batch-fill"></span></span>
