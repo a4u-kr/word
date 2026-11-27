@@ -1,0 +1,1388 @@
+(() => {
+  const listView = document.querySelector("#list-view");
+  const homeView = document.querySelector("#home-view");
+  const learnerOptions = document.querySelector("#learner-options");
+  const learnerName = document.querySelector("#learner-name");
+  const learnerMessage = document.querySelector("#learner-message");
+  const editorView = document.querySelector("#editor-view");
+  const cards = document.querySelector("#wordbook-cards");
+  const showAllBooks = document.querySelector("#show-all-wordbooks");
+  const hiddenBooks = document.querySelector("#hidden-wordbooks");
+  const homeMessage = document.querySelector("#home-message");
+  const editorMessage = document.querySelector("#editor-message");
+  const bookForm = document.querySelector("#wordbook-form");
+  const bookTitle = document.querySelector("#book-title");
+  const bookLearner = document.querySelector("#book-learner");
+  const bookText = document.querySelector("#book-text");
+  const preview = document.querySelector("#wordbook-preview");
+  const saveButton = document.querySelector("#save-wordbook");
+  const exampleBook = { id: "example", title: Wordbook.exampleTitle, words };
+  const storage = {
+    getItem: key => window.localStorage.getItem(key),
+    setItem: (key, value) => window.localStorage.setItem(key, value)
+  };
+  const storageError = "이 브라우저에서는 단어장을 저장할 수 없어요";
+  const learnerStorageError = "이 브라우저에서는 학습자를 저장할 수 없어요";
+  let learnerData;
+  let books = [];
+  let editingBook;
+  let confirmedDraft;
+  let selectedWords;
+  const quizView = document.querySelector("#quiz-view");
+  const summaryView = document.querySelector("#summary-view");
+  const reviewSummaryView = document.querySelector("#review-summary-view");
+  const reviewSummaryTitle = document.querySelector("#review-summary-title");
+  const startButton = document.querySelector("#start-quiz");
+  const reviewButton = document.querySelector("#start-review");
+  const spellingButton = document.querySelector("#start-spelling");
+  const spellingAfterReviewButton = document.querySelector("#review-start-spelling");
+  const listeningButton = document.querySelector("#start-listening");
+  const listeningAfterReviewButton = document.querySelector("#review-start-listening");
+  const listeningView = document.querySelector("#listening-view");
+  const listeningForm = document.querySelector("#listening-form");
+  const listeningRows = document.querySelector("#listening-rows");
+  const listeningTemplate = document.querySelector("#listening-row-template");
+  const listeningProgress = document.querySelector("#listening-progress");
+  const listeningBatchInfo = document.querySelector("#listening-batch-info");
+  const gradeListeningButton = document.querySelector("#grade-listening");
+  const nextListeningRoundButton = document.querySelector("#next-listening-round");
+  const nextListeningBatchButton = document.querySelector("#next-listening-batch");
+  const listeningRoundEnd = document.querySelector("#listening-round-end");
+  const learningResultButton = document.querySelector("#learning-result");
+  const reviewLearningResultButton = document.querySelector("#review-learning-result");
+  const completionView = document.querySelector("#completion-view");
+  const guardianView = document.querySelector("#guardian-view");
+  const views = [homeView, guardianView, editorView, listView, quizView, listeningView, summaryView, reviewSummaryView, completionView];
+  const guardianButton = document.querySelector("#guardian-button");
+  const guardianMessage = document.querySelector("#guardian-message");
+  const guardianPanels = {
+    setup: document.querySelector("#guardian-setup-form"),
+    code: document.querySelector("#guardian-code-panel"),
+    unlock: document.querySelector("#guardian-unlock-form"),
+    recover: document.querySelector("#guardian-recover-form")
+  };
+  const guardianCode = document.querySelector("#guardian-code");
+  const guardianCodeSaved = document.querySelector("#guardian-code-saved");
+  const guardianCodeDone = document.querySelector("#guardian-code-done");
+  const guardianStorageError = "이 브라우저에서는 보호자 설정을 저장할 수 없어요";
+  // 보호자 잠금(아이 방지용). 풀린 상태는 메모리에만 두며 새로고침·학습 시작·잠그기에서 다시 잠긴다.
+  let guardianData = null;
+  let guardianStatus = "ok";
+  let guardianUnlocked = false;
+  let guardianReturn = "home";
+  const exitConfirmation = document.querySelector("#exit-confirmation");
+  const continueButton = document.querySelector("#continue-learning");
+  const stages = [
+    ["meaning", "뜻 쓰기"], ["meaningReview", "뜻 복습"],
+    ["spelling", "영어 쓰기"], ["spellingReview", "영어 복습"],
+    ["listening", "듣기 시험"], ["listeningReview", "듣기 복습"]
+  ];
+  const stageLabels = new Map(stages);
+  const resumeNotice = document.querySelector("#resume-notice");
+  const resumeButton = document.querySelector("#resume-study");
+  const restartButton = document.querySelector("#restart-study");
+  const repeatButton = document.querySelector("#repeat-study");
+  const restartConfirmation = document.querySelector("#restart-confirmation");
+  const progressWarning = document.querySelector("#progress-warning");
+  let bookContext;
+  let runRecord;
+  let resumeRecord;
+  let progressFailed = false;
+  let currentLog = null;
+  let currentSaveStopped = false;
+  let stageWarning = "";
+  const summaryTitle = document.querySelector("#summary-title");
+  const reviewTargets = document.querySelector("#review-targets");
+  const quizTitle = document.querySelector("#quiz-title");
+  const roundNotice = document.querySelector("#round-notice");
+  const questionProgress = document.querySelector("#question-progress");
+  const questionProgressFill = document.querySelector("#question-progress-fill");
+  const listeningBatch = document.querySelector("#listening-batch");
+  const listeningBatchFill = document.querySelector("#listening-batch-fill");
+  const listeningProgressFill = document.querySelector("#listening-progress-fill");
+  let shownQuestion = null;
+
+  // 진행 막대(화면 표시 전용)
+  function setBar(fill, done, total) {
+    fill.style.width = total > 0 ? `${Math.round(Math.min(done, total) / total * 100)}%` : "0%";
+  }
+
+  function setFeedback(text, tone) {
+    feedback.textContent = text;
+    feedback.className = tone ? `feedback-${tone}` : "";
+  }
+  const questionWord = document.querySelector("#question-word");
+  const form = document.querySelector("#answer-form");
+  const input = document.querySelector("#answer");
+  const checkButton = document.querySelector("#check-answer");
+  const feedback = document.querySelector("#answer-feedback");
+  const nextButton = document.querySelector("#next-question");
+  const status = document.querySelector("#speech-status");
+  const synthesis = window.speechSynthesis;
+  const supportsSpeech = Boolean(synthesis && window.SpeechSynthesisUtterance);
+  let currentUtterance;
+  let quiz;
+  let review;
+  let listeningQuiz;
+  let listeningReview;
+  let listeningFields = [];
+  let mode = "meaning";
+  let composing = false;
+  let exitOpener;
+
+  function usesEnglishInput() {
+    return mode === "spelling" || mode === "spellingReview";
+  }
+
+  function isReview() {
+    return mode === "meaningReview" || mode === "spellingReview";
+  }
+
+  if (!supportsSpeech) {
+    status.textContent = "이 브라우저는 발음 재생을 지원하지 않습니다";
+  }
+
+  function speakWord(english) {
+    const utterance = new SpeechSynthesisUtterance(english);
+    utterance.lang = "en-US";
+    currentUtterance = utterance;
+    status.textContent = "";
+
+    utterance.addEventListener("end", () => {
+      if (currentUtterance === utterance) {
+        currentUtterance = null;
+      }
+    });
+    utterance.addEventListener("error", () => {
+      if (currentUtterance === utterance) {
+        currentUtterance = null;
+        status.textContent = "발음을 재생할 수 없습니다. 다시 눌러 주세요.";
+      }
+    });
+
+    synthesis.cancel();
+    synthesis.speak(utterance);
+  }
+
+  function createWordButton(english) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "word-button";
+    button.setAttribute("aria-label", `발음 듣기: ${english}`);
+    button.disabled = !supportsSpeech;
+    button.addEventListener("click", () => speakWord(english));
+
+    const word = document.createElement("span");
+    word.lang = "en-US";
+    word.textContent = english;
+    button.append(word);
+    return button;
+  }
+
+  const list = document.querySelector("#word-list");
+
+  function closeExitConfirmation() {
+    exitConfirmation.hidden = true;
+    exitOpener?.setAttribute("aria-expanded", "false");
+    exitOpener = null;
+  }
+
+  function showView(view) {
+    closeExitConfirmation();
+    if (view !== listView && !listView.hidden) {
+      list.replaceChildren();
+    }
+    for (const section of views) {
+      section.hidden = section !== view;
+    }
+    guardianButton.hidden = ![homeView, editorView, listView].includes(view);
+    updateProgressWarning(view);
+  }
+
+  function renderWordList() {
+    list.replaceChildren(...selectedWords.map(({ id, english, korean }, index) => {
+      const row = document.createElement("li");
+      row.className = "word-row";
+      row.dataset.wordId = id;
+
+      const number = document.createElement("span");
+      number.className = "word-number";
+      number.textContent = index + 1;
+      number.setAttribute("aria-hidden", "true");
+
+      const meaning = document.createElement("span");
+      meaning.className = "word-meaning";
+      meaning.textContent = korean;
+
+      row.append(number, createWordButton(english), meaning);
+      return row;
+    }));
+  }
+
+  function chooseBook(book) {
+    selectedWords = book.words;
+    bookContext = { learnerId: learnerData.currentId, wordbookId: book.id, fingerprint: Progress.fingerprint(book.words) };
+    progressFailed = false;
+    runRecord = null;
+    quiz = review = listeningQuiz = listeningReview = null;
+    mode = "meaning";
+    document.querySelector("#list-title").textContent = book.title;
+    document.querySelector("#list-learner").textContent = `학습자: ${currentLearnerName()}`;
+    document.querySelector("#word-count").textContent = `단어 ${selectedWords.length}개`;
+    renderWordList();
+    renderProgress();
+    showView(listView);
+    focusListAction();
+  }
+
+  // variant: 없음=주 버튼, "btn-secondary"=보조 버튼, "btn-text"=글자 버튼(디자인 전용)
+  function action(label, handler, variant) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = variant ? `action-button ${variant}` : "action-button";
+    button.textContent = label;
+    button.addEventListener("click", handler);
+    return button;
+  }
+
+  function currentLearnerName() {
+    const learner = learnerData.learners.find(item => item.id === learnerData.currentId);
+    return learner ? learner.name : "손님";
+  }
+
+  function updateBand() {
+    document.querySelector("#band-learner").textContent = currentLearnerName();
+  }
+
+  // 저장된 completedStages를 읽기만 해서 6단계 점을 그린다.
+  function renderStageTrack(completedStages, target = document.querySelector("#stage-track"), todoText = "") {
+    const done = new Set(completedStages);
+    const next = stages.map(([stage]) => stage).find(stage => !done.has(stage));
+    target.replaceChildren(...stages.map(([stage, label], index) => {
+      const item = document.createElement("li");
+      item.className = done.has(stage) ? "stage-done" : stage === next ? "stage-next" : "stage-todo";
+      if (stage === next) item.setAttribute("aria-current", "step");
+      const dot = document.createElement("span");
+      dot.className = "stage-dot";
+      dot.setAttribute("aria-hidden", "true");
+      dot.textContent = done.has(stage) ? "✓" : String(index + 1);
+      const name = document.createElement("span");
+      name.className = "stage-label";
+      name.textContent = label;
+      const state = document.createElement("span");
+      state.className = "visually-hidden";
+      state.textContent = done.has(stage) ? " 완료" : todoText || (stage === next ? " 다음 단계" : "");
+      item.append(dot, name, state);
+      return item;
+    }));
+  }
+
+  function commitLearners(nextData) {
+    if (!Learners.saveLearners(storage, nextData)) {
+      learnerMessage.textContent = learnerStorageError;
+      return false;
+    }
+    learnerData = nextData;
+    learnerMessage.textContent = "";
+    updateBand();
+    renderBookCards();
+    return true;
+  }
+
+  function renderLearners() {
+    learnerOptions.replaceChildren(...[null, ...learnerData.learners].map(learner => {
+      const id = learner?.id ?? null;
+      const container = document.createElement("div");
+      const row = document.createElement("div");
+      row.className = "learner-row";
+      const label = document.createElement("label");
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "current-learner";
+      radio.value = id ?? "";
+      radio.checked = id === learnerData.currentId;
+      radio.addEventListener("change", () => {
+        if (!commitLearners(Learners.selectLearner(learnerData, id))) {
+          for (const option of learnerOptions.querySelectorAll("input")) {
+            option.checked = option.value === (learnerData.currentId ?? "");
+          }
+        }
+      });
+      label.append(radio, ` ${learner?.name ?? "손님(기록 저장 안 함)"}`);
+      row.append(label);
+      container.append(row);
+
+      if (learner && !managementLocked()) {
+        const confirmation = document.createElement("div");
+        confirmation.hidden = true;
+        const releaseNotice = document.createElement("p");
+        function updateReleaseNotice() {
+          const count = books.filter(book => book.learnerId === id).length;
+          releaseNotice.hidden = count === 0;
+          releaseNotice.textContent = `이 학습자의 단어장 ${count}개는 '모두'로 바뀌어요`;
+        }
+        const reveal = action("삭제", () => {
+          if (managementLocked()) return;
+          updateReleaseNotice();
+          confirmation.hidden = false;
+          confirm.focus();
+        }, "btn-text");
+        reveal.setAttribute("aria-label", `${learner.name} 삭제`);
+        const confirm = action("삭제", () => {
+          if (managementLocked()) return;
+          const released = Wordbook.releaseLearnerBooks(books, id);
+          if (released.count) {
+            if (!Wordbook.saveWordbooks(storage, released.wordbooks)) {
+              learnerMessage.textContent = storageError;
+              return;
+            }
+            books = released.wordbooks;
+            updateReleaseNotice();
+            renderBookCards();
+          }
+          if (commitLearners(Learners.removeLearner(learnerData, id))) {
+            changeStoredProgress(data => Progress.removeLearnerRecords(data, id));
+            renderLearners();
+            learnerOptions.querySelector(":checked").focus();
+          }
+        }, "btn-secondary");
+        confirmation.append(textElement("p", "삭제할까요?"), releaseNotice, confirm, action("취소", () => {
+          confirmation.hidden = true;
+          reveal.focus();
+        }, "btn-text"));
+        row.append(reveal);
+        container.append(confirmation);
+      }
+      return container;
+    }));
+  }
+
+  document.querySelector("#learner-form").addEventListener("submit", event => {
+    event.preventDefault();
+    if (managementLocked()) return;
+    const result = Learners.addLearner(learnerData, learnerName.value);
+    if (result.error) {
+      learnerMessage.textContent = result.error;
+      learnerName.focus();
+      return;
+    }
+    if (commitLearners(result.data)) {
+      learnerName.value = "";
+      renderLearners();
+      learnerOptions.querySelector(":checked").focus();
+    }
+  });
+
+  // 현재 학습자가 이 단어장에서 끝낸 단계 수(저장된 기록을 읽기만 함). 손님이면 null.
+  function completedStageCount(progressData, book) {
+    if (learnerData.currentId === null) return null;
+    const { status, record } = Progress.getRecord(progressData, learnerData.currentId, book.id, Progress.fingerprint(book.words));
+    return status === "ok" ? record.completedStages.length : 0;
+  }
+
+  function renderCardProgress(completed) {
+    const progress = document.createElement("div");
+    progress.className = "card-progress";
+    const text = document.createElement("p");
+    if (completed === null) {
+      text.textContent = "손님은 진행 기록이 남지 않아요";
+      progress.append(text);
+      return progress;
+    }
+    const total = stages.length;
+    text.textContent = completed >= total ? "전체 완료 ✓"
+      : completed === 0 ? `시작 전 · 0/${total}단계` : `끝낸 단계 ${completed}/${total}`;
+    const bar = document.createElement("span");
+    bar.className = "card-progress-bar";
+    bar.setAttribute("aria-hidden", "true");
+    const fill = document.createElement("span");
+    fill.style.width =`${Math.round(Math.min(completed, total) / total * 100)}%`;
+    bar.append(fill);
+    progress.append(text, bar);
+    return progress;
+  }
+
+  function renderBookCard(book, owner, completed) {
+    const card = document.createElement("article");
+    card.className = "wordbook-card";
+    const title = document.createElement("h2");
+    title.textContent = book.title;
+    const count = document.createElement("p");
+    count.className = "card-count";
+    count.textContent = `단어 ${book.words.length}개${book === exampleBook ? " · 예시" : ""}`;
+    const buttons = document.createElement("div");
+    buttons.className = "summary-actions";
+    buttons.append(action("학습하기", () => chooseBook(book)));
+    card.append(title, count, renderCardProgress(completed), buttons);
+    if (book !== exampleBook) {
+      buttons.before(textElement("p", `사용: ${owner ?? "모두"}`));
+    }
+    if (book !== exampleBook && !managementLocked()) {
+      const confirmation = document.createElement("div");
+      confirmation.hidden = true;
+      const question = document.createElement("p");
+      question.textContent = "삭제할까요?";
+      const deleteButton = action("삭제", () => {
+        if (managementLocked()) return;
+        confirmation.hidden = false;
+        confirmButton.focus();
+      }, "btn-text");
+      const confirmButton = action("삭제", () => {
+        if (managementLocked()) return;
+        if (Wordbook.saveWordbooks(storage, books.filter(item => item.id !== book.id))) {
+          changeStoredProgress(data => Progress.removeWordbookRecords(data, book.id));
+          showHome();
+        } else {
+          homeMessage.textContent = storageError;
+        }
+      }, "btn-secondary");
+      confirmation.append(question, confirmButton, action("취소", () => {
+        confirmation.hidden = true;
+        deleteButton.focus();
+      }, "btn-text"));
+      buttons.append(action("수정", () => openEditor(book), "btn-secondary"), deleteButton);
+      card.append(confirmation);
+    }
+    return card;
+  }
+
+  function renderBookCards() {
+    const names = new Map(learnerData.learners.map(({ id, name }) => [id, name]));
+    const learnerIds = new Set(names.keys());
+    const { wordbooks, hiddenCount } = Wordbook.visibleWordbooks(
+      books, learnerData.currentId, learnerIds, showAllBooks.checked && !managementLocked()
+    );
+    hiddenBooks.hidden = hiddenCount === 0;
+    hiddenBooks.textContent = hiddenCount ? `다른 학습자의 단어장 ${hiddenCount}개는 숨겨져 있어요` : "";
+    const progressData = Progress.loadProgress(storage).data;
+    cards.replaceChildren(renderBookCard(exampleBook, undefined, completedStageCount(progressData, exampleBook)),
+      ...wordbooks.map(book => renderBookCard(book, names.get(Wordbook.effectiveLearnerId(book, learnerIds)),
+        completedStageCount(progressData, book))));
+  }
+
+  showAllBooks.checked = false;
+  showAllBooks.addEventListener("change", () => {
+    if (managementLocked()) showAllBooks.checked = false;
+    renderBookCards();
+  });
+
+  // ---------- 보호자 잠금 (F5-2) ----------
+  function managementLocked() {
+    return Guardian.isConfigured(guardianData) && !guardianUnlocked;
+  }
+
+  function loadGuardianState() {
+    const loaded = Guardian.loadGuardian(storage);
+    guardianData = loaded.data;
+    guardianStatus = loaded.status;
+  }
+
+  function saveGuardianData(data) {
+    if (data === guardianData) return true;
+    guardianData = data;
+    return Guardian.saveGuardian(storage, data);
+  }
+
+  // 잠금 상태에 맞춰 관리 기능을 보이거나 숨긴다(동작 차단은 각 처리 함수 첫 줄에서 따로 한다)
+  function updateGuardianUI() {
+    const configured = Guardian.isConfigured(guardianData);
+    const locked = managementLocked();
+    guardianButton.textContent = configured && !locked ? "🔓 보호자 · 잠그기" : "🔒 보호자";
+    document.querySelector("#new-wordbook").hidden = locked;
+    document.querySelector("#learner-form").hidden = locked;
+    document.querySelector("#show-all-row").hidden = locked;
+    if (locked) showAllBooks.checked = false;
+    const notice = document.querySelector("#guardian-notice");
+    notice.hidden = configured;
+    document.querySelector("#guardian-notice-text").textContent = guardianStatus === "unavailable"
+      ? guardianStorageError
+      : guardianStatus === "corrupt"
+        ? "저장된 보호자 설정을 읽을 수 없어요. 보호자 비밀번호를 다시 설정해 주세요"
+        : "보호자 비밀번호를 설정해 주세요";
+    document.querySelector("#guardian-setup-start").hidden = guardianStatus === "unavailable";
+  }
+
+  function lockGuardian() {
+    guardianUnlocked = false;
+    updateGuardianUI();
+    if (!editorView.hidden) {
+      showHome();
+    } else if (!homeView.hidden) {
+      renderLearners();
+      renderBookCards();
+    } else if (!listView.hidden && bookContext) {
+      renderProgress(false);
+    }
+  }
+
+  function clearGuardianInputs() {
+    for (const field of guardianView.querySelectorAll("input")) {
+      if (field.type === "checkbox") field.checked = false;
+      else field.value = "";
+    }
+  }
+
+  function remainingLockSeconds() {
+    const until = guardianData && guardianData.lockedUntil;
+    return typeof until === "number" && until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
+  }
+
+  function showGuardianPanel(name, message = "") {
+    clearGuardianInputs();
+    guardianCode.textContent = "";
+    guardianCodeDone.disabled = true;
+    for (const [key, panel] of Object.entries(guardianPanels)) panel.hidden = key !== name;
+    const seconds = name === "unlock" || name === "recover" ? remainingLockSeconds() : 0;
+    guardianMessage.textContent = message || (seconds ? `잠시 후 다시 해 주세요 (${seconds}초)` : "");
+    const first = guardianPanels[name].querySelector("input");
+    (first || document.querySelector("#guardian-title")).focus();
+  }
+
+  function openGuardian(name) {
+    guardianReturn = !listView.hidden && bookContext ? "list" : "home";
+    showView(guardianView);
+    showGuardianPanel(name);
+  }
+
+  function finishGuardian() {
+    clearGuardianInputs();
+    guardianCode.textContent = "";
+    guardianMessage.textContent = "";
+    updateGuardianUI();
+    if (guardianReturn === "list" && bookContext) {
+      renderWordList();
+      renderProgress(false);
+      showView(listView);
+      focusListAction();
+    } else {
+      showHome();
+    }
+  }
+
+  function failureMessage(result, label) {
+    if (result.error) return result.error;
+    if (result.locked) return `잠시 후 다시 해 주세요 (${result.remainingSeconds}초)`;
+    return `${label} 맞지 않아요 (남은 기회 ${result.remainingAttempts}번)`;
+  }
+
+  function showRecoveryCode(code) {
+    showGuardianPanel("code");
+    guardianCode.textContent = code;
+    document.querySelector("#guardian-title").focus();
+  }
+
+  guardianButton.addEventListener("click", () => {
+    if (Guardian.isConfigured(guardianData) && guardianUnlocked) {
+      lockGuardian();
+      guardianButton.focus();
+      return;
+    }
+    openGuardian(Guardian.isConfigured(guardianData) ? "unlock" : "setup");
+  });
+  document.querySelector("#guardian-setup-start").addEventListener("click", () => {
+    if (!Guardian.isConfigured(guardianData)) openGuardian("setup");
+  });
+  for (const button of guardianView.querySelectorAll(".guardian-cancel")) {
+    button.addEventListener("click", finishGuardian);
+  }
+  document.querySelector("#guardian-forgot").addEventListener("click", () => showGuardianPanel("recover"));
+
+  guardianPanels.setup.addEventListener("submit", event => {
+    event.preventDefault();
+    if (Guardian.isConfigured(guardianData)) return;
+    const pin = document.querySelector("#guardian-new-pin").value;
+    const again = document.querySelector("#guardian-new-pin-again").value;
+    clearGuardianInputs();
+    const checked = Guardian.validatePin(pin);
+    if (!checked.ok) return showGuardianPanel("setup", checked.error);
+    if (pin.trim() !== again.trim()) return showGuardianPanel("setup", "두 번 입력한 번호가 달라요");
+    const result = Guardian.setup(guardianData, pin, Date.now());
+    if (!Guardian.saveGuardian(storage, result.data)) return showGuardianPanel("setup", guardianStorageError);
+    guardianData = result.data;
+    guardianStatus = "ok";
+    guardianUnlocked = true;
+    showRecoveryCode(result.recoveryCode);
+  });
+
+  guardianPanels.unlock.addEventListener("submit", event => {
+    event.preventDefault();
+    const pin = document.querySelector("#guardian-pin").value;
+    clearGuardianInputs();
+    const result = Guardian.verify(guardianData, pin, Date.now());
+    const saved = saveGuardianData(result.data);
+    if (result.ok) {
+      guardianUnlocked = true;
+      finishGuardian();
+      if (!saved) homeMessage.textContent = guardianStorageError;
+      return;
+    }
+    showGuardianPanel("unlock", failureMessage(result, "번호가") + (saved ? "" : ` · ${guardianStorageError}`));
+  });
+
+  guardianPanels.recover.addEventListener("submit", event => {
+    event.preventDefault();
+    const code = document.querySelector("#guardian-recovery-code").value;
+    const pin = document.querySelector("#guardian-recover-pin").value;
+    const again = document.querySelector("#guardian-recover-pin-again").value;
+    clearGuardianInputs();
+    if (remainingLockSeconds()) return showGuardianPanel("recover");
+    const checked = Guardian.validatePin(pin);
+    if (!checked.ok) return showGuardianPanel("recover", checked.error);
+    if (pin.trim() !== again.trim()) return showGuardianPanel("recover", "두 번 입력한 번호가 달라요");
+    const result = Guardian.recover(guardianData, code, pin, Date.now());
+    if (!result.ok) {
+      const saved = saveGuardianData(result.data);
+      return showGuardianPanel("recover", failureMessage(result, "복구 코드가") + (saved ? "" : ` · ${guardianStorageError}`));
+    }
+    if (!Guardian.saveGuardian(storage, result.data)) return showGuardianPanel("recover", guardianStorageError);
+    guardianData = result.data;
+    guardianUnlocked = true;
+    showRecoveryCode(result.recoveryCode);
+  });
+
+  guardianCodeSaved.addEventListener("change", () => {
+    guardianCodeDone.disabled = !guardianCodeSaved.checked;
+  });
+  guardianCodeDone.addEventListener("click", () => {
+    if (!guardianCodeSaved.checked) return;
+    finishGuardian();
+  });
+
+  function showHome() {
+    bookContext = runRecord = resumeRecord = null;
+    progressFailed = false;
+    loadGuardianState();
+    updateGuardianUI();
+    const learnerLoad = Learners.loadLearners(storage);
+    learnerData = learnerLoad.data;
+    learnerMessage.textContent = learnerLoad.status === "corrupt"
+      ? `저장된 학습자 정보를 읽을 수 없어 빈 상태로 시작했어요${learnerLoad.backupFailed ? ` · ${learnerStorageError}` : ""}`
+      : learnerLoad.status === "unavailable" ? learnerStorageError : "";
+    updateBand();
+    renderLearners();
+    const loaded = Wordbook.loadWordbooks(storage);
+    books = loaded.wordbooks;
+    homeMessage.textContent = loaded.status === "corrupt"
+      ? `저장된 단어장을 읽을 수 없어 빈 상태로 시작했어요${loaded.backupFailed ? ` · ${storageError}` : ""}`
+      : loaded.status === "unavailable" ? storageError : "";
+    renderBookCards();
+    showView(homeView);
+    document.querySelector("#home-title").focus();
+  }
+
+  function openEditor(book) {
+    if (managementLocked()) return;
+    editingBook = book;
+    document.querySelector("#editor-title").textContent = book ? "단어장 수정" : "새 단어장 만들기";
+    bookTitle.value = book?.title ?? "";
+    bookText.value = book ? Wordbook.formatWordLines(book.words) : "";
+    bookLearner.replaceChildren(new Option("모두", ""), ...learnerData.learners.map(({ id, name }) => new Option(name, id)));
+    const learnerIds = new Set(learnerData.learners.map(({ id }) => id));
+    bookLearner.value = (book ? Wordbook.effectiveLearnerId(book, learnerIds) : learnerData.currentId) ?? "";
+    confirmedDraft = null;
+    saveButton.disabled = true;
+    editorMessage.textContent = "";
+    preview.hidden = true;
+    showView(editorView);
+    bookTitle.focus();
+  }
+
+  function textElement(tag, value) {
+    const element = document.createElement(tag);
+    element.textContent = value;
+    return element;
+  }
+
+  bookForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (managementLocked()) return;
+    const result = Wordbook.validateWordbook(bookTitle.value, bookText.value, books, editingBook?.id);
+    confirmedDraft = result;
+    saveButton.disabled = result.errorCount > 0;
+    editorMessage.textContent = "";
+    document.querySelector("#preview-summary").textContent =
+      `단어 ${result.words.length}개, 오류 ${result.errorCount}개, 주의 ${result.warningCount}개`;
+    document.querySelector("#preview-errors").replaceChildren(...result.errors.map(error => textElement("li", `오류: ${error}`)));
+    document.querySelector("#preview-rows").replaceChildren(...result.rows.map(row => {
+      const element = document.createElement("tr");
+      const notes = [
+        ...row.errors.map(error => `오류: ${error}`),
+        ...row.warnings.map(warning => `주의: ${warning}`)
+      ];
+      element.append(...[row.line, row.english, row.korean, notes.join(" / ") || "정상"].map(value => textElement("td", value)));
+      return element;
+    }));
+    preview.hidden = false;
+  });
+
+  bookForm.addEventListener("input", event => {
+    if (event.target === bookLearner) return;
+    confirmedDraft = null;
+    saveButton.disabled = true;
+  });
+  saveButton.addEventListener("click", () => {
+    if (managementLocked() || !confirmedDraft || confirmedDraft.errorCount) return;
+    const draft = { ...confirmedDraft, learnerId: bookLearner.value || null };
+    if (Wordbook.saveWordbooks(storage, Wordbook.updateWordbook(books, draft, editingBook?.id))) {
+      showHome();
+    } else {
+      editorMessage.textContent = storageError;
+    }
+  });
+  document.querySelector("#new-wordbook").addEventListener("click", () => openEditor());
+  document.querySelector("#cancel-editor").addEventListener("click", showHome);
+  document.querySelector("#choose-wordbook").addEventListener("click", showHome);
+
+  function changeStoredProgress(change, loaded = Progress.loadProgress(storage)) {
+    if (loaded.status === "unavailable") return false;
+    const updated = change(loaded.data);
+    if (Object.keys(updated.records).length === Object.keys(loaded.data.records).length &&
+        Object.entries(updated.records).every(([key, record]) => loaded.data.records[key] === record)) {
+      return true;
+    }
+    return Progress.saveProgress(storage, updated);
+  }
+
+  function updateProgressWarning(view = views.find(section => !section.hidden)) {
+    const message = stageWarning || (progressFailed ? "이 브라우저에서는 진행을 저장할 수 없어요" : "");
+    if (progressWarning.textContent !== message) progressWarning.textContent = message;
+    progressWarning.hidden = !message || ![listView, quizView, listeningView, summaryView, reviewSummaryView].includes(view);
+  }
+
+  function warnProgress() {
+    progressFailed = true;
+    updateProgressWarning();
+  }
+
+  function savesProgress() {
+    return runRecord.learnerId !== null;
+  }
+
+  function saveRunRecord() {
+    if (!changeStoredProgress(data => Progress.putRecord(data, runRecord))) warnProgress();
+  }
+
+  function persistCurrent() {
+    if (!currentLog || currentSaveStopped) return;
+    if (Progress.isLogTooLong(currentLog) || Progress.isLogTooLarge(currentLog)) {
+      currentSaveStopped = true;
+      stageWarning = "이 단계는 기록이 길어져 이후 진행은 저장되지 않아요";
+      updateProgressWarning();
+      return;
+    }
+    runRecord = Progress.withCurrent(runRecord, mode, currentLog);
+    saveRunRecord();
+  }
+
+  function renderProgress(cleanInvalid = true) {
+    const { learnerId, wordbookId, fingerprint } = bookContext;
+    startButton.hidden = false;
+    resumeButton.hidden = restartButton.hidden = repeatButton.hidden = restartConfirmation.hidden = true;
+    resumeNotice.hidden = true;
+    resumeNotice.textContent = "";
+    resumeRecord = null;
+    document.querySelector("#guest-progress").hidden = learnerId !== null;
+    if (learnerId === null) {
+      renderStageTrack([]);
+      return;
+    }
+
+    const loaded = Progress.loadProgress(storage);
+    if (loaded.status === "unavailable" || loaded.backupFailed) warnProgress();
+    if (loaded.status === "corrupt") {
+      resumeNotice.textContent = "저장된 진행 기록을 읽을 수 없어 비어 있는 상태로 시작했어요";
+    }
+    const { status: match, record } = Progress.getRecord(loaded.data, learnerId, wordbookId, fingerprint);
+    if (match !== "none") {
+      const info = Progress.resumeInfo(record);
+      if (match === "stale" || info.missingStates) {
+        resumeNotice.textContent = match === "stale"
+          ? "단어장이 바뀌어 이전 진행 기록을 쓸 수 없어요"
+          : "이전 기록이 완전하지 않아 처음부터 시작해요";
+        if (cleanInvalid && !changeStoredProgress(data => Progress.removeRecord(data, learnerId, wordbookId), loaded)) {
+          warnProgress();
+        }
+      } else {
+        resumeRecord = record;
+        startButton.hidden = true;
+        resumeButton.hidden = info.complete;
+        restartButton.hidden = info.complete || managementLocked();
+        repeatButton.hidden = !info.complete;
+        const label = stageLabels.get(info.next);
+        resumeNotice.textContent = info.complete
+          ? "전체 학습을 마쳤어요"
+          : Progress.currentLog(record, info.next)
+            ? `이어하기: '${label}'${Restore.objectParticle(label)} 하던 곳부터 이어서 해요`
+            : `이어하기: 다음은 '${label}'이에요`;
+      }
+    }
+    renderStageTrack(resumeRecord ? resumeRecord.completedStages : []);
+    resumeNotice.hidden = !resumeNotice.textContent;
+  }
+
+  function focusListAction() {
+    [startButton, resumeButton, repeatButton].find(button => !button.hidden).focus();
+  }
+
+  function beginRun(stage, existingRecord = null) {
+    const { learnerId, wordbookId, fingerprint } = bookContext;
+    // 학습을 시작하면 보호자 잠금을 다시 건다
+    guardianUnlocked = false;
+    updateGuardianUI();
+    runRecord = existingRecord ?? Progress.newRecord(learnerId, wordbookId, fingerprint);
+    startStage(stage, Boolean(existingRecord));
+  }
+
+  function restartStudy() {
+    const { learnerId, wordbookId } = bookContext;
+    if (!changeStoredProgress(data => Progress.removeRecord(data, learnerId, wordbookId))) warnProgress();
+    beginRun("meaning");
+  }
+
+  resumeButton.addEventListener("click", () => beginRun(Progress.nextStage(resumeRecord), resumeRecord));
+  restartButton.addEventListener("click", () => {
+    if (managementLocked()) return;
+    restartConfirmation.hidden = false;
+    document.querySelector("#confirm-restart").focus();
+  });
+  document.querySelector("#cancel-restart").addEventListener("click", () => {
+    restartConfirmation.hidden = true;
+    restartButton.focus();
+  });
+  document.querySelector("#confirm-restart").addEventListener("click", () => {
+    if (managementLocked()) return;
+    restartStudy();
+  });
+  repeatButton.addEventListener("click", restartStudy);
+
+  function completeLearningStage(mainStates, skippedReview) {
+    runRecord = Progress.completeStage(runRecord, mode, mainStates);
+    if (skippedReview) runRecord = Progress.completeStage(runRecord, skippedReview);
+    currentLog = null;
+    stageWarning = "";
+    if (savesProgress()) saveRunRecord();
+  }
+
+  function showQuestion(question) {
+    const spelling = usesEnglishInput();
+    if (spelling) {
+      quizTitle.textContent = question.round ? `영어 복습 · ${question.round}라운드` : "영어 쓰기";
+      const prompt = document.createElement("p");
+      prompt.className = "spelling-prompt";
+      prompt.textContent = question.prompt;
+      questionWord.replaceChildren(prompt);
+    } else {
+      quizTitle.textContent = question.round ? `뜻 복습 · ${question.round}라운드` : "뜻 쓰기";
+      questionWord.replaceChildren(createWordButton(question.english));
+    }
+    status.hidden = spelling;
+    input.lang = spelling ? "en" : "ko";
+    document.querySelector("#answer-label").textContent = spelling ? "영어 단어" : "한글 뜻";
+    roundNotice.hidden = !(question.round > 1 && question.number === 1);
+    roundNotice.textContent = roundNotice.hidden
+      ? ""
+      : `${question.round}라운드: 아직 못 맞힌 단어 ${question.total}개`;
+    questionProgress.textContent = `${question.number} / ${question.total}`;
+    shownQuestion = question;
+    setBar(questionProgressFill, question.number - 1, question.total);
+    composing = false;
+    form.reset();
+    input.readOnly = false;
+    checkButton.disabled = false;
+    setFeedback("");
+    nextButton.hidden = true;
+    nextButton.textContent = question.number === question.total ? "결과 보기" : "다음 문제";
+    if (question.round && question.number === question.total) {
+      nextButton.textContent = "계속";
+    }
+    input.focus();
+  }
+
+  startButton.addEventListener("click", () => beginRun("meaning"));
+
+  reviewButton.addEventListener("click", () => startStage(`${mode}Review`));
+
+  function startStage(stage, resuming = false) {
+    mode = stage;
+    currentLog = null;
+    currentSaveStopped = false;
+    stageWarning = "";
+    const states = runRecord.stageStates;
+    const factory = {
+      meaning: () => createMeaningQuiz(selectedWords),
+      meaningReview: () => createMeaningReview(selectedWords, states.meaning),
+      spelling: () => createSpellingQuiz(selectedWords),
+      spellingReview: () => createSpellingReview(selectedWords, states.spelling),
+      listening: () => createListeningBatches(selectedWords),
+      listeningReview: () => createListeningReview(selectedWords, states.listening)
+    }[stage];
+    if (stage === "listening" || stage === "listeningReview") {
+      startListeningStage(stage, factory, resuming);
+      return;
+    }
+    if (savesProgress()) {
+      const methods = Progress.recordedMethods[stage];
+      const storedLog = resuming ? Progress.currentLog(runRecord, stage) : null;
+      if (storedLog) {
+        const restored = Progress.replay(factory, storedLog, methods);
+        if (restored.ok) {
+          quiz = restored.engine;
+          if (isReview()) review = quiz;
+          currentLog = restored.log;
+          showView(quizView);
+          advanceQuestion(true);
+          return;
+        }
+        runRecord = { ...runRecord, current: null };
+        stageWarning = "중간 진행을 복원할 수 없어 이 단계를 처음부터 시작해요";
+        saveRunRecord();
+      }
+      currentLog = [];
+      quiz = Progress.record(factory(), methods, currentLog);
+    } else {
+      quiz = factory();
+    }
+    if (isReview()) review = quiz;
+    showView(quizView);
+    showQuestion(quiz.currentQuestion());
+  }
+
+  for (const [button, stage] of [[spellingButton, "spelling"], [spellingAfterReviewButton, "spelling"],
+    [listeningButton, "listening"], [listeningAfterReviewButton, "listening"]]) {
+    button.addEventListener("click", () => startStage(stage));
+  }
+
+  function useListeningEngine(engine) {
+    listeningQuiz = engine;
+    listeningReview = mode === "listeningReview" ? engine : null;
+  }
+
+  function startListeningStage(stage, factory, resuming) {
+    if (savesProgress()) {
+      const methods = Progress.recordedMethods[stage];
+      const storedLog = resuming ? Progress.currentLog(runRecord, stage) : null;
+      if (storedLog) {
+        const restored = Progress.replay(factory, storedLog, methods);
+        const rowStates = restored.ok ? listeningRowStates(restored.engine) : null;
+        if (rowStates) {
+          useListeningEngine(restored.engine);
+          currentLog = restored.log;
+          enterListening(rowStates);
+          settleListening();
+          return;
+        }
+        runRecord = { ...runRecord, current: null };
+        stageWarning = "중간 진행을 복원할 수 없어 이 단계를 처음부터 시작해요";
+        saveRunRecord();
+      }
+      currentLog = [];
+      useListeningEngine(Progress.record(factory(), methods, currentLog));
+    } else {
+      useListeningEngine(factory());
+    }
+    enterListening();
+  }
+
+  // 현재 묶음의 줄 상태를 화면을 건드리지 않고 모두 계산한다. 하나라도 계산할 수 없으면 null.
+  function listeningRowStates(engine) {
+    try {
+      const rows = [];
+      for (const question of engine.questions()) {
+        const english = engine.pronunciation(question.number);
+        const word = selectedWords.find(item => item.english === english);
+        const row = Restore.describeListeningRow(question, word);
+        if (!row) return null;
+        rows.push(Object.assign({ status: question.status }, row));
+      }
+      return rows;
+    } catch {
+      return null;
+    }
+  }
+
+  function applyListeningRow(fields, row) {
+    for (const key of ["english", "meaning"]) {
+      fields[key].value = row[key].value;
+      fields[key].readOnly = row[key].readOnly;
+      fields[`${key}Mark`].textContent = row[key].mark;
+    }
+    fields.message.textContent = row.message;
+    fields.check.disabled = row.checkDisabled;
+    setRowTone(fields.row, row.status);
+  }
+
+  // 통과 줄은 연한 초록, 공개 줄은 연한 붉은색(화면 표시 전용)
+  function setRowTone(row, outcome) {
+    row.classList.toggle("row-passed", outcome === "passed");
+    row.classList.toggle("row-revealed", outcome === "revealed");
+  }
+
+  function enterListening(rowStates) {
+    status.hidden = false;
+    showView(listeningView);
+    showListeningBatch(rowStates);
+  }
+
+  function showListeningBatch(rowStates) {
+    closeExitConfirmation();
+    const title = document.querySelector("#listening-title");
+    title.textContent = mode === "listeningReview"
+      ? `듣기 복습 · ${listeningReview.round()}라운드`
+      : "듣기 시험";
+    gradeListeningButton.hidden = false;
+    nextListeningRoundButton.hidden = true;
+    nextListeningBatchButton.hidden = true;
+    listeningRoundEnd.hidden = true;
+    listeningRoundEnd.textContent = "";
+    const { number: batch, total, start, end } = listeningQuiz.batchInfo();
+    listeningBatchInfo.hidden = listeningBatch.hidden = total <= 1;
+    listeningBatchInfo.textContent = total > 1 ? `${batch}번째 묶음 / 전체 ${total}묶음 (${start}~${end}번째 단어)` : "";
+    setBar(listeningBatchFill, batch, total);
+    listeningRows.replaceChildren();
+    listeningFields = listeningQuiz.questions().map(({ number }) => {
+      const row = listeningTemplate.content.firstElementChild.cloneNode(true);
+      const play = row.querySelector(".listening-play");
+      const check = row.querySelector(".listening-check");
+      const [english, meaning] = row.querySelectorAll("input");
+      const [englishMark, meaningMark] = row.querySelectorAll(".listening-mark");
+      row.querySelector(".listening-number").textContent = number;
+      play.setAttribute("aria-label", `${number}번 단어 발음 듣기`);
+      play.disabled = !supportsSpeech;
+      play.addEventListener("click", () => speakWord(listeningQuiz.pronunciation(number)));
+      check.setAttribute("aria-label", `${number}번 확인`);
+      check.addEventListener("click", () => gradeListening(number - 1));
+      english.setAttribute("aria-label", `${number}번 영어 단어`);
+      meaning.setAttribute("aria-label", `${number}번 한글 뜻`);
+      listeningRows.append(row);
+      return { row, english, meaning, englishMark, meaningMark, check, message: row.querySelector(".listening-row-status") };
+    });
+    if (rowStates) {
+      listeningFields.forEach((fields, index) => applyListeningRow(fields, rowStates[index]));
+    }
+
+    updateListeningProgress();
+    title.focus();
+  }
+
+  function updateListeningProgress() {
+    const questions = listeningQuiz.questions();
+    const passed = questions.filter(question => question.status === "passed").length;
+    const open = questions.filter(question => question.status === "open").length;
+    const prefix = listeningQuiz.batchInfo().total > 1 ? "이번 묶음 " : "";
+    listeningProgress.textContent = `${prefix}${passed}개 통과, ${open}개 다시 풀기`;
+    setBar(listeningProgressFill, questions.length - open, questions.length);
+  }
+
+  listeningForm.addEventListener("submit", event => event.preventDefault());
+  listeningForm.addEventListener("keydown", event => {
+    if (event.target instanceof HTMLInputElement && event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+    }
+  });
+  gradeListeningButton.addEventListener("click", () => gradeListening());
+  nextListeningBatchButton.addEventListener("click", () => {
+    if (listeningQuiz.advanceBatch()) {
+      showListeningBatch();
+      persistCurrent();
+    } else {
+      currentLog?.pop();
+    }
+  });
+  nextListeningRoundButton.addEventListener("click", () => {
+    if (listeningReview.advanceRound()) {
+      showListeningBatch();
+      persistCurrent();
+    } else {
+      currentLog?.pop();
+    }
+  });
+
+  function gradeListening(rowIndex) {
+    const inputs = listeningFields.map(({ english, meaning }, index) =>
+      rowIndex === undefined || rowIndex === index
+        ? { english: english.value, meaning: meaning.value }
+        : { english: "", meaning: "" }
+    );
+    const results = listeningQuiz.grade(inputs);
+    results.forEach((result, index) => {
+      if (result.outcome === "skipped" && index === rowIndex) {
+        listeningFields[index].message.textContent = "입력해 주세요";
+      }
+      if (result.outcome === "settled" || result.outcome === "skipped") {
+        return;
+      }
+      const { row, english, meaning, englishMark, meaningMark, check, message } = listeningFields[index];
+      setRowTone(row, result.outcome);
+      englishMark.textContent = result.englishPassed ? "○" : "×";
+      meaningMark.textContent = result.meaningPassed ? "○" : "×";
+      english.readOnly = result.englishPassed || result.outcome === "revealed";
+      meaning.readOnly = result.meaningPassed || result.outcome === "revealed";
+      check.disabled = result.outcome === "passed" || result.outcome === "revealed";
+      if (result.outcome === "revealed") {
+        english.value = result.answers.english;
+        meaning.value = result.answers.meaning;
+        message.textContent = "정답 공개 · 복습 필요";
+      } else {
+        message.textContent = result.outcome === "passed" ? "✓ 통과" : `남은 기회 ${result.remaining}번`;
+      }
+    });
+    if (!Restore.changedState(results)) {
+      currentLog?.pop();
+      return;
+    }
+    if (!settleListening()) persistCurrent();
+  }
+
+  // 진행 표시 갱신과 묶음·라운드·단계 종료 처리. 채점 직후와 복원 직후가 함께 쓴다.
+  function settleListening() {
+    updateListeningProgress();
+    const { number, total } = listeningQuiz.batchInfo();
+    if (listeningQuiz.batchFinished() && number < total) {
+      showListeningTransition(`${number}번째 묶음이 끝났어요 (전체 ${total}묶음)`, nextListeningBatchButton);
+    } else if (mode === "listeningReview" && listeningReview.roundFinished() && !listeningReview.isDone()) {
+      const remaining = listeningReview.wordStates().filter(state => !state.passed).length;
+      showListeningTransition(
+        `${listeningReview.round()}라운드가 끝났어요. 못 맞힌 단어 ${remaining}개를 다음 라운드에서 다시 풀어요`,
+        nextListeningRoundButton
+      );
+    } else if (listeningQuiz.isDone()) {
+      finishListening();
+      return true;
+    }
+    return false;
+  }
+
+  function showListeningTransition(message, button) {
+    listeningRoundEnd.textContent = message;
+    listeningRoundEnd.hidden = false;
+    gradeListeningButton.hidden = true;
+    button.hidden = false;
+    button.focus();
+  }
+
+  function finishListening() {
+    listeningRows.replaceChildren();
+    listeningFields = [];
+    if (mode === "listeningReview") {
+      completeLearningStage();
+      showReviewSummary("듣기 복습 완료", listeningReview.summary(), reviewLearningResultButton);
+      return;
+    }
+
+    const mainStates = listeningQuiz.wordStates();
+    const targetCount = mainStates.filter(state => state.wrongAttempts > 0).length;
+    completeLearningStage(mainStates, targetCount === 0 ? "listeningReview" : null);
+    showReviewTargets(targetCount, "듣기");
+    spellingButton.hidden = true;
+    listeningButton.hidden = true;
+    learningResultButton.hidden = targetCount > 0;
+    showSummary("듣기 시험 결과", listeningQuiz.summary());
+  }
+
+  input.addEventListener("compositionstart", () => { composing = true; });
+  input.addEventListener("compositionend", () => { composing = false; });
+  input.addEventListener("keydown", event => {
+    if (event.key !== "Enter") {
+      return;
+    }
+    if (event.isComposing || composing || event.keyCode === 229) {
+      return;
+    }
+    event.preventDefault();
+    checkAnswer();
+  });
+
+  form.addEventListener("submit", event => event.preventDefault());
+  checkButton.addEventListener("click", checkAnswer);
+
+  function checkAnswer() {
+    if (checkButton.disabled) {
+      return;
+    }
+    const result = quiz.submit(input.value);
+    if (result.outcome === "empty") {
+      currentLog?.pop();
+      setFeedback(usesEnglishInput() ? "영어 단어를 입력해 주세요" : "뜻을 입력해 주세요", "info");
+      input.focus();
+      return;
+    }
+    persistCurrent();
+    if (result.outcome === "retry") {
+      setFeedback(`✕ 다시 해 보세요 (남은 기회 ${result.remaining}번)`, "error");
+      input.focus();
+      return;
+    }
+
+    input.readOnly = true;
+    checkButton.disabled = true;
+    if (shownQuestion) setBar(questionProgressFill, shownQuestion.number, shownQuestion.total);
+    if (result.outcome === "correct") {
+      setFeedback("✓ 정답이에요", "success");
+    } else {
+      setFeedback(`✕ 정답: ${result.answer} · ${isReview() ? "미통과" : "복습 필요"}`, "error");
+    }
+    nextButton.hidden = false;
+    nextButton.focus();
+  }
+
+  nextButton.addEventListener("click", () => advanceQuestion());
+
+  function advanceQuestion(restoring = false) {
+    const previous = restoring ? JSON.stringify(quiz.currentQuestion()) : null;
+    const question = quiz.advance();
+    if (question) {
+      if (restoring && previous === JSON.stringify(question)) {
+        currentLog?.pop();
+      } else {
+        persistCurrent();
+      }
+      showQuestion(question);
+      return;
+    }
+
+    questionWord.replaceChildren();
+    setFeedback("");
+    form.reset();
+
+    const spelling = usesEnglishInput();
+    if (isReview()) {
+      completeLearningStage();
+      showReviewSummary(spelling ? "영어 복습 완료" : "뜻 복습 완료", review.summary(),
+        spelling ? listeningAfterReviewButton : spellingAfterReviewButton);
+      return;
+    }
+
+    const mainStates = quiz.wordStates();
+    const targetCount = mainStates.filter(state => state.wrongAttempts > 0).length;
+    completeLearningStage(mainStates, targetCount === 0 ? `${mode}Review` : null);
+    showReviewTargets(targetCount, spelling ? "영어" : "뜻");
+    spellingButton.hidden = spelling || targetCount > 0;
+    listeningButton.hidden = !spelling || targetCount > 0;
+    learningResultButton.hidden = true;
+    showSummary(spelling ? "영어 쓰기 결과" : "뜻 쓰기 결과", quiz.summary());
+  }
+
+  function showReviewTargets(targetCount, label) {
+    reviewTargets.hidden = false;
+    reviewTargets.textContent = targetCount
+      ? `복습 대상 ${targetCount}개`
+      : "틀린 단어가 없어요. 복습할 단어가 없습니다";
+    reviewButton.hidden = targetCount === 0;
+    reviewButton.textContent = `${label} 복습 시작 (${targetCount}개)`;
+  }
+
+  function showReviewSummary(title, { targetCount, rounds, firstRoundPassed, laterRoundsPassed }, nextAction) {
+    document.querySelector("#review-target-count").textContent = targetCount;
+    document.querySelector("#review-round-count").textContent = rounds;
+    document.querySelector("#review-first-round-count").textContent = firstRoundPassed;
+    document.querySelector("#review-later-rounds-count").textContent = laterRoundsPassed;
+    reviewSummaryTitle.textContent = title;
+    for (const button of [spellingAfterReviewButton, listeningAfterReviewButton, reviewLearningResultButton]) {
+      button.hidden = button !== nextAction;
+    }
+    showView(reviewSummaryView);
+    reviewSummaryTitle.focus();
+  }
+
+  function showSummary(title, { firstTry, later, revealed }) {
+    document.querySelector("#first-try-count").textContent = firstTry;
+    document.querySelector("#later-count").textContent = later;
+    document.querySelector("#revealed-count").textContent = revealed;
+    summaryTitle.textContent = title;
+    showView(summaryView);
+    summaryTitle.focus();
+  }
+
+  function returnToList() {
+    status.hidden = false;
+    renderWordList();
+    renderProgress();
+    runRecord = null;
+    currentLog = null;
+    stageWarning = "";
+    showView(listView);
+    focusListAction();
+  }
+
+  function showCompletion() {
+    const title = document.querySelector("#completion-title");
+    const completedStages = new Set(runRecord.completedStages);
+    const doneCount = stages.filter(([stage]) => completedStages.has(stage)).length;
+    const allDone = doneCount === stages.length;
+    title.textContent = allDone ? "전체 학습 완료" : "학습 결과";
+    completionView.classList.toggle("all-done", allDone);
+    document.querySelector("#completion-message").textContent = allDone
+      ? "여섯 단계를 모두 마쳤어요. 정말 잘했어요!"
+      : `${stages.length}단계 중 ${doneCount}단계를 마쳤어요`;
+    renderStageTrack(runRecord.completedStages, document.querySelector("#completion-track"), " 진행 안 함");
+    showView(completionView);
+    title.focus();
+  }
+
+  function leaveLearning(target) {
+    currentLog = null;
+    stageWarning = "";
+    quiz = review = listeningQuiz = listeningReview = null;
+    mode = "meaning";
+    listeningRows.replaceChildren();
+    listeningFields = [];
+    questionWord.replaceChildren();
+    setFeedback("");
+    questionProgress.textContent = "";
+    shownQuestion = null;
+    for (const fill of [questionProgressFill, listeningBatchFill, listeningProgressFill]) fill.style.width = "0%";
+    listeningBatch.hidden = true;
+    form.reset();
+    input.readOnly = false;
+    input.lang = "ko";
+    composing = false;
+    nextButton.hidden = true;
+    for (const notice of [roundNotice, listeningBatchInfo, listeningRoundEnd]) {
+      notice.hidden = true;
+      notice.textContent = "";
+    }
+    listeningProgress.textContent = "";
+    nextListeningBatchButton.hidden = true;
+    nextListeningRoundButton.hidden = true;
+    gradeListeningButton.hidden = false;
+    currentUtterance = null;
+    if (supportsSpeech) {
+      synthesis.cancel();
+      status.textContent = "";
+    }
+    status.hidden = false;
+    if (target === "home") {
+      showHome();
+    } else {
+      returnToList();
+    }
+  }
+
+  for (const opener of document.querySelectorAll('[aria-controls="exit-confirmation"]')) {
+    opener.addEventListener("click", () => {
+      closeExitConfirmation();
+      exitOpener = opener;
+      opener.after(exitConfirmation);
+      opener.setAttribute("aria-expanded", "true");
+      document.querySelector("#exit-message").textContent = runRecord.learnerId === null
+        ? "학습을 그만할까요? 지금까지의 진행은 저장되지 않아요"
+        : "학습을 그만할까요? 하던 곳부터 이어서 할 수 있어요";
+      exitConfirmation.hidden = false;
+      continueButton.focus();
+    });
+  }
+  continueButton.addEventListener("click", () => {
+    const opener = exitOpener;
+    closeExitConfirmation();
+    opener?.focus();
+  });
+  document.querySelector("#exit-to-list").addEventListener("click", () => leaveLearning("list"));
+  document.querySelector("#exit-to-home").addEventListener("click", () => leaveLearning("home"));
+
+  learningResultButton.addEventListener("click", showCompletion);
+  reviewLearningResultButton.addEventListener("click", showCompletion);
+  document.querySelector("#back-to-list").addEventListener("click", returnToList);
+  document.querySelector("#review-back-to-list").addEventListener("click", returnToList);
+  document.querySelector("#completion-back-to-list").addEventListener("click", returnToList);
+  showHome();
+})();
