@@ -22,6 +22,8 @@
   --color-text-soft: #7a6f62;
   --color-band: #3a2a1a;
   --color-band-text: #ffe9a8;
+  /* 상단바 바탕(2026-12-04, 학습 앱과 같은 a4u 색). --color-band는 단계 점·배지 등에 그대로 쓴다 */
+  --color-topbar: #2e2b3d;
   --color-primary: #ffb938;
   --color-primary-text: #2e2a25;
   --color-primary-shadow: #d98e0b;
@@ -102,8 +104,16 @@ input[type="checkbox"] {
 /* ---------- 상단 띠 (F4-2) ---------- */
 
 .app-band {
-  background: var(--color-band);
+  background: var(--color-topbar);
   color: var(--color-band-text);
+}
+
+/* 상단바 안 맨 아래 a4u 로고 4색 띠(4px). 오래된 Safari를 위해 border-image 대신 gradient */
+.app-band::after {
+  content: "";
+  display: block;
+  height: 4px; /* block-size를 모르는 오래된 Safari에서도 보이게 */
+  background: linear-gradient(90deg, #e8785a 0%, #e8785a 25%, #e3ad3c 25%, #e3ad3c 50%, #5b8def 50%, #5b8def 75%, #b5527e 75%, #b5527e 100%);
 }
 
 .app-band-inner {
