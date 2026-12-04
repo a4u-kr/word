@@ -54,6 +54,7 @@ const Wordbook = (() => {
       row.warnings = [];
       if (!row.separated) row.errors.push("영어와 뜻을 구분할 수 없어요");
       if (!row.english || !row.korean) row.errors.push("영어와 뜻을 모두 입력해 주세요");
+      else if (!/[^\s,，、;/]/u.test(row.korean)) row.errors.push("뜻에 글자가 없어요");
       if (hangul.test(row.english)) row.errors.push("영어 칸에 한글이 있어요");
       const spelling = englishKey(row.english);
       if (spelling && firstEnglish.has(spelling)) {
@@ -61,7 +62,8 @@ const Wordbook = (() => {
       } else if (spelling) {
         firstEnglish.set(spelling, row.line);
       }
-      if (/[,/;()（）]/u.test(row.korean)) row.warnings.push("시험에서는 입력한 뜻 전체를 정확히 써야 해요");
+      if (/[,，、;/]/u.test(row.korean) && !row.errors.length) row.warnings.push("뜻 중 하나만 맞게 써도 정답이에요");
+      if (/[()（）]/u.test(row.korean)) row.warnings.push("괄호까지 정확히 써야 해요");
       if (/[^a-zA-Z '.-]/u.test(row.english)) row.warnings.push("영어 칸에 영문자·공백·하이픈·작은따옴표·마침표 외의 문자가 있어요");
       if (row.korean && spelling) {
         if (!meanings.has(row.korean)) meanings.set(row.korean, new Set());

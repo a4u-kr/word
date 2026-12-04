@@ -611,6 +611,9 @@ h2 {
 
 #answer-feedback {
   margin-block: var(--space-2) 0;
+  /* 한글 낱말 중간에서 줄이 바뀌지 않게(긴 "다른 뜻" 안내) */
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 #answer-feedback:empty {

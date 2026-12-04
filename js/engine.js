@@ -6,7 +6,41 @@ function normalizeSpelling(value) {
   return value.trim().normalize("NFC").toLowerCase();
 }
 
-function createQuiz(words, { answerField, promptField, promptKey, normalize }) {
+// 여러 뜻: 쉼표(, ， 、)·세미콜론(;)·슬래시(/)로 나눈다. 괄호로는 나누지 않는다.
+const meaningSeparators = /[,，、;/]/;
+
+function meaningParts(value) {
+  return value.normalize("NFC").split(meaningSeparators)
+    .map(part => part.trim())
+    .filter(part => meaningKey(part) !== "");
+}
+
+// 뜻 비교용: 앞뒤·안쪽 띄어쓰기를 모두 무시한다. 끝의 "~다"는 그대로 둔다.
+function meaningKey(value) {
+  return value.normalize("NFC").replace(/\s+/g, "");
+}
+
+// 아이 답을 같은 기호로 나눈 조각이 모두 단어장 뜻 중에 있으면 정답(하나라도 틀리면 오답).
+// 뜻 전체를 그대로 쓴 답도 정답이다.
+function isMeaningCorrect(answer, korean) {
+  const key = meaningKey(answer);
+  if (!key) return false;
+  // 기호만 쓴 답(예: ",")은 단어장 뜻이 무엇이든 항상 오답
+  if (meaningParts(answer).length === 0) return false;
+  if (key === meaningKey(korean)) return true;
+  const options = meaningParts(korean).map(meaningKey);
+  const pieces = meaningParts(answer).map(meaningKey);
+  return pieces.length > 0 && pieces.every(piece => options.indexOf(piece) !== -1);
+}
+
+// 정답일 때 함께 보여 줄 나머지 뜻(단어장에 적힌 모양 그대로).
+function otherMeanings(answer, korean) {
+  const used = meaningParts(answer).map(meaningKey);
+  if (meaningKey(answer) === meaningKey(korean)) return [];
+  return meaningParts(korean).filter(part => used.indexOf(meaningKey(part)) === -1);
+}
+
+function createQuiz(words, { answerField, promptField, promptKey, normalize, matches }) {
   const states = words.map(({ id }) => ({
     id,
     attempts: 0,
@@ -34,7 +68,7 @@ function createQuiz(words, { answerField, promptField, promptKey, normalize }) {
 
     state.attempts += 1;
     const expected = words[index][answerField];
-    if (normalizedAnswer === normalize(expected)) {
+    if (matches(normalizedAnswer, expected)) {
       state.passed = true;
       return { outcome: "correct" };
     }
@@ -78,7 +112,8 @@ function createMeaningQuiz(words) {
     answerField: "korean",
     promptField: "english",
     promptKey: "english",
-    normalize: normalizeMeaning
+    normalize: normalizeMeaning,
+    matches: isMeaningCorrect
   });
 }
 
@@ -87,7 +122,8 @@ function createSpellingQuiz(words) {
     answerField: "english",
     promptField: "korean",
     promptKey: "prompt",
-    normalize: normalizeSpelling
+    normalize: normalizeSpelling,
+    matches: (answer, expected) => answer === normalizeSpelling(expected)
   });
 }
 
@@ -203,7 +239,7 @@ function createListeningQuiz(words) {
       const word = words[index];
       state.attempts += 1;
       state.englishPassed ||= Boolean(englishAnswer) && englishAnswer === normalizeSpelling(word.english);
-      state.meaningPassed ||= Boolean(meaningAnswer) && meaningAnswer === normalizeMeaning(word.korean);
+      state.meaningPassed ||= Boolean(meaningAnswer) && isMeaningCorrect(meaningAnswer, word.korean);
       state.passed = state.englishPassed && state.meaningPassed;
       if (!state.passed) {
         state.wrongAttempts += 1;
@@ -366,6 +402,7 @@ function createListeningReview(words, listeningStates) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     createMeaningQuiz, createMeaningReview, createSpellingQuiz, createSpellingReview,
-    createListeningQuiz, createListeningBatches, createListeningReview
+    createListeningQuiz, createListeningBatches, createListeningReview,
+    isMeaningCorrect, otherMeanings
   };
 }

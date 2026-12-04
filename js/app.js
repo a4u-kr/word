@@ -1142,6 +1142,13 @@
     }
   });
 
+  // 여러 뜻 단어를 맞혔을 때 나머지 뜻 안내(화면 표시 전용, 채점·기록에는 영향 없음)
+  function otherMeaningsNote(english, answer) {
+    const word = (selectedWords || []).find(item => item.english === english);
+    const others = word ? otherMeanings(answer, word.korean) : [];
+    return others.length ? ` (다른 뜻: ${others.join(", ")})` : "";
+  }
+
   function gradeListening(rowIndex) {
     const inputs = listeningFields.map(({ english, meaning }, index) =>
       rowIndex === undefined || rowIndex === index
@@ -1168,7 +1175,9 @@
         meaning.value = result.answers.meaning;
         message.textContent = "정답 공개 · 복습 필요";
       } else {
-        message.textContent = result.outcome === "passed" ? "✓ 통과" : `남은 기회 ${result.remaining}번`;
+        message.textContent = result.outcome === "passed"
+          ? `✓ 통과${otherMeaningsNote(listeningQuiz.pronunciation(index + 1), meaning.value)}`
+          : `남은 기회 ${result.remaining}번`;
       }
     });
     if (!Restore.changedState(results)) {
@@ -1262,7 +1271,8 @@
     checkButton.disabled = true;
     if (shownQuestion) setBar(questionProgressFill, shownQuestion.number, shownQuestion.total);
     if (result.outcome === "correct") {
-      setFeedback("✓ 정답이에요", "success");
+      const others = usesEnglishInput() || !shownQuestion ? "" : otherMeaningsNote(shownQuestion.english, input.value);
+      setFeedback(`✓ 정답이에요${others}`, "success");
     } else {
       setFeedback(`✕ 정답: ${result.answer} · ${isReview() ? "미통과" : "복습 필요"}`, "error");
     }
