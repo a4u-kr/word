@@ -1251,3 +1251,209 @@ h2 {
 #wordbook-preview th:last-child {
   inline-size: 40%;
 }
+
+/* ---------- 카드로 익히기 (F9, 2026-12-07) ---------- */
+/* 오래된 Safari를 위해 새 크기는 width·height·min-height로 적는다. 3D 뒤집기는 쓰지 않는다 */
+
+.flashcard-entry {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flashcard-entry small {
+  color: var(--color-text-soft);
+  font-weight: 700;
+  text-align: center;
+}
+
+.flashcard-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-block-start: var(--space-1);
+}
+
+.flashcard-direction {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.card-toggle .toggle-state {
+  margin-left: 4px;
+  padding: 2px var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+  font-size: 0.875rem;
+}
+
+.card-toggle[aria-pressed="true"],
+.card-toggle[aria-pressed="true"]:active:not(:disabled) {
+  border-color: var(--color-band);
+  background: var(--color-band);
+  color: var(--color-band-text);
+}
+
+.card-toggle[aria-pressed="true"] .toggle-state {
+  background: var(--color-primary);
+  color: var(--color-text);
+}
+
+.flashcard-stage {
+  max-width: 640px;
+  margin: var(--space-3) auto 0;
+}
+
+#flashcard-round {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-left: 4px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  background: var(--color-card);
+  font-weight: 700;
+}
+
+/* 카드 전체가 하나의 버튼(누르면 앞뒤가 바뀜) */
+.flashcard-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 240px;
+  padding: var(--space-4) var(--space-3);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-card);
+  box-shadow: 0 4px 0 var(--color-border);
+  text-align: center;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.flashcard-card.is-back {
+  border-color: var(--color-secondary-border);
+  background: var(--color-readonly);
+}
+
+.flashcard-card.is-turning {
+  animation: flashcard-fade 0.15s ease-out;
+}
+
+@keyframes flashcard-fade {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+
+.flashcard-small {
+  /* 아주 긴 단어도 카드 안에서 줄을 바꾼다(F9-3 동진 지적 22) */
+  max-width: 100%;
+  color: var(--color-text-soft);
+  font-size: 1.125rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.flashcard-small:empty {
+  display: none;
+}
+
+.flashcard-main {
+  font-size: clamp(2rem, 8vw, 3rem);
+  font-weight: 900;
+  line-height: 1.2;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.flashcard-hint {
+  color: var(--color-text-soft);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+#flashcard-speak {
+  display: block;
+  margin: var(--space-2) auto 0;
+}
+
+.flashcard-marks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.flashcard-marks .action-button {
+  min-height: 64px;
+  padding-left: var(--space-1);
+  padding-right: var(--space-1);
+  font-size: 1.25rem;
+}
+
+/* 흰 글자를 쓰는 진한 바탕(초록 위 초록 글자는 쓰지 않는다) */
+.flashcard-known {
+  background: var(--color-success);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #1f5a3c;
+}
+
+.flashcard-known:active:not(:disabled) {
+  box-shadow: 0 2px 0 #1f5a3c;
+}
+
+.flashcard-unknown {
+  background: var(--color-error);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #7f2c20;
+}
+
+.flashcard-unknown:active:not(:disabled) {
+  box-shadow: 0 2px 0 #7f2c20;
+}
+
+.flashcard-keys {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-soft);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+#flashcard-result-title {
+  margin: var(--space-3) 0;
+  font-size: 1.75rem;
+}
+
+#flashcard-all-known {
+  margin: 0 0 var(--space-3);
+  font-size: 1.5rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+#flashcard-unknown-box {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-card);
+}
+
+#flashcard-unknown-box h3 {
+  margin: 0 0 var(--space-1);
+}
+
+#flashcard-unknown-list {
+  margin: 0;
+  padding-left: var(--space-3);
+  line-height: 1.8;
+  /* 아주 긴 단어도 상자 안에서 줄을 바꾼다(F9-3 동진 지적 22) */
+  overflow-wrap: anywhere;
+}
+
+.flashcard-unknown-english {
+  font-weight: 800;
+}

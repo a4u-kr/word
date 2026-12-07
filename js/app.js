@@ -52,7 +52,8 @@
   const reviewLearningResultButton = document.querySelector("#review-learning-result");
   const completionView = document.querySelector("#completion-view");
   const guardianView = document.querySelector("#guardian-view");
-  const views = [homeView, guardianView, editorView, listView, quizView, listeningView, summaryView, reviewSummaryView, completionView];
+  const flashcardView = document.querySelector("#flashcard-view");
+  const views = [homeView, guardianView, editorView, listView, quizView, listeningView, summaryView, reviewSummaryView, completionView, flashcardView];
   const guardianButton = document.querySelector("#guardian-button");
   const guardianMessage = document.querySelector("#guardian-message");
   const guardianPanels = {
@@ -1439,5 +1440,208 @@
   document.querySelector("#back-to-list").addEventListener("click", returnToList);
   document.querySelector("#review-back-to-list").addEventListener("click", returnToList);
   document.querySelector("#completion-back-to-list").addEventListener("click", returnToList);
+
+  // ---------- 카드로 익히기 (F9) ----------
+  // 선택 활동. 여섯 단계 기록·완료 판정·이어하기에 손대지 않고, 카드 결과·방향·섞기도 저장하지 않는다(2026-12-07 결정).
+  const flashcardStartButton = document.querySelector("#start-flashcard");
+  const flashcardTitle = document.querySelector("#flashcard-title");
+  const flashcardPlay = document.querySelector("#flashcard-play");
+  const flashcardResult = document.querySelector("#flashcard-result");
+  const flashcardCard = document.querySelector("#flashcard-card");
+  const flashcardSmall = document.querySelector("#flashcard-small");
+  const flashcardMain = document.querySelector("#flashcard-main");
+  const flashcardHint = document.querySelector("#flashcard-hint");
+  const flashcardLive = document.querySelector("#flashcard-live");
+  const flashcardSpeak = document.querySelector("#flashcard-speak");
+  const flashcardKnown = document.querySelector("#flashcard-known");
+  const flashcardUnknown = document.querySelector("#flashcard-unknown");
+  const flashcardProgress = document.querySelector("#flashcard-progress");
+  const flashcardProgressFill = document.querySelector("#flashcard-progress-fill");
+  const flashcardRound = document.querySelector("#flashcard-round");
+  const flashcardShuffle = document.querySelector("#flashcard-shuffle");
+  const flashcardDirections = flashcardView.querySelectorAll("[data-direction]");
+  const flashcardRetry = document.querySelector("#flashcard-retry");
+  const flashcardBack = document.querySelector("#flashcard-back");
+  let deck = null;
+
+  function setLang(element, english) {
+    if (english) {
+      element.lang = "en-US";
+    } else {
+      element.removeAttribute("lang");
+    }
+  }
+
+  function renderFlashcardToggles() {
+    for (const button of flashcardDirections) {
+      button.setAttribute("aria-pressed", String(button.dataset.direction === deck.direction()));
+    }
+    flashcardShuffle.setAttribute("aria-pressed", String(deck.shuffle()));
+    flashcardShuffle.querySelector(".toggle-state").textContent = deck.shuffle() ? "켜짐" : "꺼짐";
+  }
+
+  // 뒤집을 때 0.15초 흐려졌다 나타남(움직임 줄이기면 css 규칙으로 꺼짐)
+  function fadeCard() {
+    flashcardCard.classList.remove("is-turning");
+    void flashcardCard.offsetWidth;
+    flashcardCard.classList.add("is-turning");
+  }
+
+  function renderFlashcard() {
+    if (deck.isFinished()) {
+      showFlashcardResult();
+      return;
+    }
+    const card = deck.current();
+    const englishFront = card.direction === "en-ko";
+    flashcardPlay.hidden = false;
+    flashcardResult.hidden = true;
+    flashcardProgress.textContent = `${card.number} / ${card.total}`;
+    setBar(flashcardProgressFill, card.number - 1, card.total);
+    flashcardRound.hidden = card.round < 2;
+    flashcardRound.textContent = card.round < 2 ? "" : `몰라요 다시 · ${card.round}바퀴`;
+    flashcardCard.classList.toggle("is-back", card.flipped);
+    if (card.flipped) {
+      // 뒷면: 무엇의 답인지 보이게 앞면 글자를 작게 남긴다
+      flashcardSmall.textContent = card.front;
+      setLang(flashcardSmall, englishFront);
+      flashcardMain.textContent = card.back;
+      setLang(flashcardMain, !englishFront);
+      flashcardHint.textContent = "다시 누르면 앞면";
+    } else {
+      flashcardSmall.textContent = "";
+      flashcardMain.textContent = card.front;
+      setLang(flashcardMain, englishFront);
+      flashcardHint.textContent = englishFront ? "눌러서 뜻 보기" : "눌러서 영어 보기";
+    }
+    flashcardCard.setAttribute("aria-label", card.flipped
+      ? `${card.front}: ${card.back}. 다시 누르면 앞면`
+      : `${card.front}. ${flashcardHint.textContent}`);
+    flashcardSpeak.hidden = !supportsSpeech || !card.canSpeak;
+    flashcardKnown.disabled = flashcardUnknown.disabled = !card.flipped;
+    renderFlashcardToggles();
+  }
+
+  function showFlashcardResult() {
+    const result = deck.result();
+    const title = document.querySelector("#flashcard-result-title");
+    flashcardPlay.hidden = true;
+    flashcardResult.hidden = false;
+    title.textContent = result.round < 2 ? "한 바퀴 끝!" : `${result.round}바퀴 끝!`;
+    document.querySelector("#flashcard-known-count").textContent = result.knownCount;
+    document.querySelector("#flashcard-unknown-count").textContent = result.unknownCount;
+    document.querySelector("#flashcard-all-known").hidden = result.unknownCount > 0;
+    document.querySelector("#flashcard-unknown-box").hidden = result.unknownCount === 0;
+    document.querySelector("#flashcard-unknown-list").replaceChildren(...result.unknown.map(word => {
+      const item = document.createElement("li");
+      const english = document.createElement("span");
+      english.lang = "en-US";
+      english.className = "flashcard-unknown-english";
+      english.textContent = word.english;
+      item.append(english, ` ${word.korean}`);
+      return item;
+    }));
+    flashcardRetry.hidden = result.unknownCount === 0;
+    flashcardRetry.textContent = `몰라요 카드만 다시 (${result.unknownCount}장)`;
+    // 몰라요가 없으면 "단어 목록으로"가 주 버튼
+    flashcardBack.classList.toggle("btn-secondary", result.unknownCount > 0);
+    flashcardLive.textContent = "";
+    title.focus();
+  }
+
+  function startFlashcards() {
+    if (!selectedWords) return;
+    deck = Flashcard.createDeck(selectedWords);
+    if (!deck) return;
+    // 학습 시작처럼 보호자 잠금을 다시 건다
+    guardianUnlocked = false;
+    updateGuardianUI();
+    flashcardLive.textContent = "";
+    renderFlashcard();
+    showView(flashcardView);
+    flashcardCard.focus();
+  }
+
+  function stopFlashcardSpeech() {
+    currentUtterance = null;
+    if (supportsSpeech) {
+      synthesis.cancel();
+      status.textContent = "";
+    }
+  }
+
+  // 저장할 것이 없어 확인 없이 단어 목록으로 돌아간다.
+  // 돌아올 때는 진행 기록을 읽기만 하고, 못 쓰게 된 기록도 지우지 않는다(F9-3 동진 지적 11).
+  // 카드는 목록 화면에서만 시작하므로 학습 중 임시 기록은 이미 비어 있다.
+  function leaveFlashcards() {
+    stopFlashcardSpeech();
+    deck = null;
+    flashcardLive.textContent = "";
+    status.hidden = false;
+    renderWordList();
+    renderProgress(false);
+    showView(listView);
+    flashcardStartButton.focus();
+  }
+
+  function markFlashcard(known) {
+    if (!deck || !deck.mark(known)) return;
+    stopFlashcardSpeech();
+    renderFlashcard();
+    if (!deck.isFinished()) {
+      fadeCard();
+      flashcardLive.textContent = `${deck.current().number}번째 카드`;
+      flashcardCard.focus();
+    }
+  }
+
+  flashcardStartButton.addEventListener("click", startFlashcards);
+  flashcardCard.addEventListener("click", () => {
+    if (!deck || !deck.flip()) return;
+    renderFlashcard();
+    fadeCard();
+    const card = deck.current();
+    flashcardLive.textContent = card.flipped ? card.back : card.front;
+  });
+  flashcardSpeak.addEventListener("click", () => {
+    const card = deck && deck.current();
+    if (card && card.canSpeak && supportsSpeech) speakWord(card.word.english);
+  });
+  flashcardKnown.addEventListener("click", () => markFlashcard(true));
+  flashcardUnknown.addEventListener("click", () => markFlashcard(false));
+  for (const button of flashcardDirections) {
+    button.addEventListener("click", () => {
+      if (!deck || !deck.setDirection(button.dataset.direction)) return;
+      stopFlashcardSpeech();
+      renderFlashcard();
+    });
+  }
+  flashcardShuffle.addEventListener("click", () => {
+    if (!deck) return;
+    deck.setShuffle(!deck.shuffle());
+    renderFlashcardToggles();
+  });
+  flashcardView.addEventListener("keydown", event => {
+    if (!deck || flashcardPlay.hidden || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (!deck.current().flipped) return;
+    event.preventDefault();
+    markFlashcard(event.key === "ArrowRight");
+  });
+  document.querySelector("#flashcard-exit").addEventListener("click", leaveFlashcards);
+  flashcardBack.addEventListener("click", leaveFlashcards);
+  flashcardRetry.addEventListener("click", () => {
+    if (!deck || !deck.retryUnknown()) return;
+    renderFlashcard();
+    flashcardCard.focus();
+  });
+  document.querySelector("#flashcard-restart").addEventListener("click", () => {
+    if (!deck) return;
+    deck.restart();
+    renderFlashcard();
+    flashcardCard.focus();
+  });
+  // ---------- 카드로 익히기 끝 ----------
+
   showHome();
 })();

@@ -9,16 +9,17 @@
   <meta name="theme-color" content="#2e2b3d">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233A2A1A'/%3E%3Cpath d='M12 18h8l5 22 7-22h0l7 22 5-22h8l-9 30h-8l-6-19-6 19h-8z' fill='%23FFB938'/%3E%3C/svg%3E">
   <title>WordStep</title>
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20261205">
-  <link rel="stylesheet" href="css/style.css?v=20261205">
-  <script defer src="js/words.js?v=20261205"></script>
-  <script defer src="js/wordbook.js?v=20261205"></script>
-  <script defer src="js/learners.js?v=20261205"></script>
-  <script defer src="js/progress.js?v=20261205"></script>
-  <script defer src="js/engine.js?v=20261205"></script>
-  <script defer src="js/restore.js?v=20261205"></script>
-  <script defer src="js/guardian.js?v=20261205"></script>
-  <script defer src="js/app.js?v=20261205"></script>
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20261207">
+  <link rel="stylesheet" href="css/style.css?v=20261207">
+  <script defer src="js/words.js?v=20261207"></script>
+  <script defer src="js/wordbook.js?v=20261207"></script>
+  <script defer src="js/learners.js?v=20261207"></script>
+  <script defer src="js/progress.js?v=20261207"></script>
+  <script defer src="js/engine.js?v=20261207"></script>
+  <script defer src="js/restore.js?v=20261207"></script>
+  <script defer src="js/guardian.js?v=20261207"></script>
+  <script defer src="js/flashcard.js?v=20261207"></script>
+  <script defer src="js/app.js?v=20261207"></script>
 </head>
 <body>
   <header class="app-band">
@@ -144,6 +145,10 @@ cat 고양이</pre>
           <button type="button" class="action-button hero-button" id="start-quiz">뜻 쓰기 시작</button>
           <button type="button" class="action-button hero-button" id="resume-study" hidden>이어서 하기</button>
           <button type="button" class="action-button hero-button" id="repeat-study" hidden>다시 학습하기</button>
+          <span class="flashcard-entry">
+            <button type="button" class="action-button btn-secondary" id="start-flashcard" aria-describedby="flashcard-entry-note">🃏 카드로 익히기</button>
+            <small id="flashcard-entry-note">쓰기 전에 가볍게 몸풀기</small>
+          </span>
           <button type="button" class="action-button btn-secondary" id="restart-study" hidden>처음부터 다시 하기</button>
           <button type="button" class="action-button btn-secondary" id="choose-wordbook">단어장 고르기</button>
         </div>
@@ -185,6 +190,55 @@ cat 고양이</pre>
           </form>
           <p id="answer-feedback" role="status"></p>
           <button type="button" class="action-button" id="next-question" hidden>다음 문제</button>
+        </div>
+      </div>
+    </section>
+    <section id="flashcard-view" aria-labelledby="flashcard-title" hidden>
+      <h1 id="flashcard-title" tabindex="-1">카드로 익히기</h1>
+      <div id="flashcard-play">
+        <div class="flashcard-top">
+          <div class="flashcard-direction" role="group" aria-label="카드 방향">
+            <button type="button" class="action-button btn-secondary card-toggle" data-direction="en-ko" aria-pressed="true">영어 → 뜻</button>
+            <button type="button" class="action-button btn-secondary card-toggle" data-direction="ko-en" aria-pressed="false">뜻 → 영어</button>
+          </div>
+          <button type="button" class="action-button btn-secondary card-toggle" id="flashcard-shuffle" aria-pressed="false">🔀 섞기 <span class="toggle-state">꺼짐</span></button>
+          <button type="button" class="btn-text" id="flashcard-exit">나가기</button>
+        </div>
+        <div class="flashcard-stage">
+          <div class="progress-row">
+            <p id="flashcard-progress"></p>
+            <span class="progress-bar" aria-hidden="true"><span id="flashcard-progress-fill"></span></span>
+          </div>
+          <p id="flashcard-round" hidden></p>
+          <button type="button" class="flashcard-card" id="flashcard-card">
+            <span class="flashcard-small" id="flashcard-small"></span>
+            <span class="flashcard-main" id="flashcard-main"></span>
+            <span class="flashcard-hint" id="flashcard-hint"></span>
+          </button>
+          <p id="flashcard-live" class="visually-hidden" aria-live="polite"></p>
+          <button type="button" class="action-button btn-secondary" id="flashcard-speak">🔊 발음 듣기</button>
+          <div class="flashcard-marks">
+            <button type="button" class="action-button flashcard-unknown" id="flashcard-unknown" disabled>✕ 몰라요</button>
+            <button type="button" class="action-button flashcard-known" id="flashcard-known" disabled>✓ 알아요</button>
+          </div>
+          <p class="flashcard-keys">키보드: 카드 뒤집기 Enter · 뒤집은 뒤 ← 몰라요 · → 알아요</p>
+        </div>
+      </div>
+      <div id="flashcard-result" hidden>
+        <h2 id="flashcard-result-title" tabindex="-1"></h2>
+        <dl class="stat-cards">
+          <div class="stat-first"><dt>알아요</dt><dd id="flashcard-known-count"></dd></div>
+          <div class="stat-revealed"><dt>몰라요</dt><dd id="flashcard-unknown-count"></dd></div>
+        </dl>
+        <p id="flashcard-all-known" hidden>다 알아요! 🎉</p>
+        <div id="flashcard-unknown-box" hidden>
+          <h3>몰라요 단어</h3>
+          <ul id="flashcard-unknown-list"></ul>
+        </div>
+        <div class="summary-actions">
+          <button type="button" class="action-button" id="flashcard-retry"></button>
+          <button type="button" class="action-button btn-secondary" id="flashcard-restart">처음부터</button>
+          <button type="button" class="action-button btn-secondary" id="flashcard-back">단어 목록으로</button>
         </div>
       </div>
     </section>
