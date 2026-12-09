@@ -11,6 +11,24 @@ const Wordbook = (() => {
   const englishKey = value => value.toLowerCase();
   let sequence = 0;
 
+  // 괄호 짝이 맞으면 괄호와 그 안을 지운 글자, 짝이 안 맞으면 null(js/engine.js의 채점 규칙과 같다)
+  function outsideParens(value) {
+    let depth = 0;
+    for (const char of value) {
+      if ("(（".indexOf(char) !== -1) depth += 1;
+      else if (")）".indexOf(char) !== -1) depth -= 1;
+      if (depth < 0) return null;
+    }
+    if (depth !== 0) return null;
+    let result = value;
+    let previous;
+    do {
+      previous = result;
+      result = result.replace(/[(（][^()（）]*[)）]/g, "");
+    } while (result !== previous);
+    return result;
+  }
+
   function parseWordLines(text) {
     return text.split(/\r?\n/).flatMap((raw, index) => {
       const trimmed = raw.trim().normalize("NFC");
@@ -62,8 +80,16 @@ const Wordbook = (() => {
       } else if (spelling) {
         firstEnglish.set(spelling, row.line);
       }
-      if (/[,，、;/]/u.test(row.korean) && !row.errors.length) row.warnings.push("뜻 중 하나만 맞게 써도 정답이에요");
-      if (/[()（）]/u.test(row.korean)) row.warnings.push("괄호까지 정확히 써야 해요");
+      const outside = outsideParens(row.korean);
+      // 괄호 안의 쉼표 등은 여러 뜻으로 나누지 않는다(2026-12-09)
+      if (/[,，、;/]/u.test(outside === null ? row.korean : outside) && !row.errors.length) {
+        row.warnings.push("뜻 중 하나만 맞게 써도 정답이에요");
+      }
+      if (/[()（）]/u.test(row.korean)) {
+        row.warnings.push(outside === null
+          ? "괄호 짝이 맞지 않아요(괄호까지 그대로 써야 정답이에요)"
+          : "괄호 안은 안 써도 정답이에요");
+      }
       if (/[^a-zA-Z '.-]/u.test(row.english)) row.warnings.push("영어 칸에 영문자·공백·하이픈·작은따옴표·마침표 외의 문자가 있어요");
       if (row.korean && spelling) {
         if (!meanings.has(row.korean)) meanings.set(row.korean, new Set());

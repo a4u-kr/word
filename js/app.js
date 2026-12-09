@@ -32,12 +32,10 @@
   const summaryView = document.querySelector("#summary-view");
   const reviewSummaryView = document.querySelector("#review-summary-view");
   const reviewSummaryTitle = document.querySelector("#review-summary-title");
-  const startButton = document.querySelector("#start-quiz");
+  const trackCards = document.querySelector("#track-cards");
+  const guestRecords = new Map();
   const reviewButton = document.querySelector("#start-review");
-  const spellingButton = document.querySelector("#start-spelling");
-  const spellingAfterReviewButton = document.querySelector("#review-start-spelling");
-  const listeningButton = document.querySelector("#start-listening");
-  const listeningAfterReviewButton = document.querySelector("#review-start-listening");
+  const nextTrackButtons = document.querySelectorAll(".next-track");
   const listeningView = document.querySelector("#listening-view");
   const listeningForm = document.querySelector("#listening-form");
   const listeningRows = document.querySelector("#listening-rows");
@@ -80,7 +78,6 @@
   ];
   const stageLabels = new Map(stages);
   const resumeNotice = document.querySelector("#resume-notice");
-  const resumeButton = document.querySelector("#resume-study");
   const restartButton = document.querySelector("#restart-study");
   const repeatButton = document.querySelector("#repeat-study");
   const restartConfirmation = document.querySelector("#restart-confirmation");
@@ -300,14 +297,12 @@
     document.querySelector("#band-learner").textContent = currentLearnerName();
   }
 
-  // 저장된 completedStages를 읽기만 해서 6단계 점을 그린다.
+  // 저장된 completedStages를 읽기만 해서 6단계 점을 그린다(두 개씩 세 갈래 묶음, 정해진 "다음"은 없다).
   function renderStageTrack(completedStages, target = document.querySelector("#stage-track"), todoText = "") {
     const done = new Set(completedStages);
-    const next = stages.map(([stage]) => stage).find(stage => !done.has(stage));
     target.replaceChildren(...stages.map(([stage, label], index) => {
       const item = document.createElement("li");
-      item.className = done.has(stage) ? "stage-done" : stage === next ? "stage-next" : "stage-todo";
-      if (stage === next) item.setAttribute("aria-current", "step");
+      item.className = done.has(stage) ? "stage-done" : "stage-todo";
       const dot = document.createElement("span");
       dot.className = "stage-dot";
       dot.setAttribute("aria-hidden", "true");
@@ -317,7 +312,7 @@
       name.textContent = label;
       const state = document.createElement("span");
       state.className = "visually-hidden";
-      state.textContent = done.has(stage) ? " 완료" : todoText || (stage === next ? " 다음 단계" : "");
+      state.textContent = done.has(stage) ? " 완료" : todoText;
       item.append(dot, name, state);
       return item;
     }));
@@ -820,54 +815,111 @@
     saveRunRecord();
   }
 
+  // ---------- 공부 순서 고르기: 세 갈래 (2026-12-09) ----------
+  // 갈래 계산은 js/progress.js(trackInfo, activateStage). 여기서는 화면만 그린다.
+  const trackText = {
+    meaning: { icon: "📝", name: "뜻 쓰기", main: "뜻 쓰기", review: "뜻 복습" },
+    spelling: { icon: "✏️", name: "영어 쓰기", main: "영어 쓰기", review: "영어 복습" },
+    listening: { icon: "🎧", name: "듣기", main: "듣기 시험", review: "듣기 복습" }
+  };
+
+  function isReviewStage(stage) {
+    return stage === "meaningReview" || stage === "spellingReview" || stage === "listeningReview";
+  }
+
+  function nextTrackLabel(item) {
+    const text = trackText[item.track];
+    if (item.started) return `${isReviewStage(item.next) ? text.review : text.main} 이어서 하기`;
+    return isReviewStage(item.next) ? `${text.review} 하기` : `${text.main} 시작`;
+  }
+
+  function renderTrackCards(info) {
+    trackCards.replaceChildren(...info.tracks.map(item => {
+      const text = trackText[item.track];
+      const card = document.createElement("li");
+      card.className = item.done ? "track-card track-done" : "track-card";
+      const title = document.createElement("p");
+      title.className = "track-title";
+      title.textContent = `${text.icon} ${text.name}`;
+      if (info.fresh && item.track === "meaning") {
+        const badge = document.createElement("span");
+        badge.className = "track-badge";
+        badge.textContent = "추천";
+        title.append(" ", badge);
+      }
+      const pair = document.createElement("p");
+      pair.className = "track-pair";
+      pair.textContent = `${text.main} → ${text.review}`;
+      card.append(title, pair);
+      if (item.done) {
+        const state = document.createElement("p");
+        state.className = "track-state";
+        state.textContent = "✓ 끝냈어요";
+        card.append(state);
+        return card;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "action-button track-button";
+      button.dataset.track = item.track;
+      button.textContent = item.started ? "이어서 하기" : isReviewStage(item.next) ? "복습 하기" : "시작";
+      button.setAttribute("aria-label", `${text.name}: ${nextTrackLabel(item)}`);
+      card.append(button);
+      if (item.started) {
+        const where = document.createElement("p");
+        where.className = "track-where";
+        const label = stageLabels.get(item.next);
+        where.textContent = `'${label}'${Restore.objectParticle(label)} 하던 곳부터`;
+        card.append(where);
+      }
+      return card;
+    }));
+  }
+
   function renderProgress(cleanInvalid = true) {
     const { learnerId, wordbookId, fingerprint } = bookContext;
-    startButton.hidden = false;
-    resumeButton.hidden = restartButton.hidden = repeatButton.hidden = restartConfirmation.hidden = true;
+    restartButton.hidden = repeatButton.hidden = restartConfirmation.hidden = true;
     resumeNotice.hidden = true;
     resumeNotice.textContent = "";
     resumeRecord = null;
     document.querySelector("#guest-progress").hidden = learnerId !== null;
     if (learnerId === null) {
-      renderStageTrack([]);
-      return;
-    }
-
-    const loaded = Progress.loadProgress(storage);
-    if (loaded.status === "unavailable" || loaded.backupFailed) warnProgress();
-    if (loaded.status === "corrupt") {
-      resumeNotice.textContent = "저장된 진행 기록을 읽을 수 없어 비어 있는 상태로 시작했어요";
-    }
-    const { status: match, record } = Progress.getRecord(loaded.data, learnerId, wordbookId, fingerprint);
-    if (match !== "none") {
-      const info = Progress.resumeInfo(record);
-      if (match === "stale" || info.missingStates) {
-        resumeNotice.textContent = match === "stale"
-          ? "단어장이 바뀌어 이전 진행 기록을 쓸 수 없어요"
-          : "이전 기록이 완전하지 않아 처음부터 시작해요";
-        if (cleanInvalid && !changeStoredProgress(data => Progress.removeRecord(data, learnerId, wordbookId), loaded)) {
-          warnProgress();
+      // 손님은 저장하지 않고 이번 실행 동안만 메모리에 갈래 상태를 기억한다
+      const memory = guestRecords.get(wordbookId);
+      resumeRecord = memory && memory.fingerprint === fingerprint ? memory : null;
+    } else {
+      const loaded = Progress.loadProgress(storage);
+      if (loaded.status === "unavailable" || loaded.backupFailed) warnProgress();
+      if (loaded.status === "corrupt") {
+        resumeNotice.textContent = "저장된 진행 기록을 읽을 수 없어 비어 있는 상태로 시작했어요";
+      }
+      const { status: match, record } = Progress.getRecord(loaded.data, learnerId, wordbookId, fingerprint);
+      if (match !== "none") {
+        const missingStates = Progress.trackInfo(record).tracks.some(item => item.missingStates);
+        if (match === "stale" || missingStates) {
+          resumeNotice.textContent = match === "stale"
+            ? "단어장이 바뀌어 이전 진행 기록을 쓸 수 없어요"
+            : "이전 기록이 완전하지 않아 처음부터 시작해요";
+          if (cleanInvalid && !changeStoredProgress(data => Progress.removeRecord(data, learnerId, wordbookId), loaded)) {
+            warnProgress();
+          }
+        } else {
+          resumeRecord = Progress.cleanPaused(record);
         }
-      } else {
-        resumeRecord = record;
-        startButton.hidden = true;
-        resumeButton.hidden = info.complete;
-        restartButton.hidden = info.complete || managementLocked();
-        repeatButton.hidden = !info.complete;
-        const label = stageLabels.get(info.next);
-        resumeNotice.textContent = info.complete
-          ? "전체 학습을 마쳤어요"
-          : Progress.currentLog(record, info.next)
-            ? `이어하기: '${label}'${Restore.objectParticle(label)} 하던 곳부터 이어서 해요`
-            : `이어하기: 다음은 '${label}'이에요`;
       }
     }
+    const info = Progress.trackInfo(resumeRecord);
+    renderTrackCards(info);
+    repeatButton.hidden = !info.complete;
+    restartButton.hidden = learnerId === null || info.fresh || info.complete || managementLocked();
+    if (info.complete) resumeNotice.textContent = "전체 학습을 마쳤어요";
     renderStageTrack(resumeRecord ? resumeRecord.completedStages : []);
     resumeNotice.hidden = !resumeNotice.textContent;
   }
 
   function focusListAction() {
-    [startButton, resumeButton, repeatButton].find(button => !button.hidden).focus();
+    const target = trackCards.querySelector("button") || (repeatButton.hidden ? null : repeatButton);
+    (target || document.querySelector("#choose-wordbook")).focus();
   }
 
   function beginRun(stage, existingRecord = null) {
@@ -879,13 +931,54 @@
     startStage(stage, Boolean(existingRecord));
   }
 
-  function restartStudy() {
-    const { learnerId, wordbookId } = bookContext;
-    if (!changeStoredProgress(data => Progress.removeRecord(data, learnerId, wordbookId))) warnProgress();
-    beginRun("meaning");
+  // 단어 목록에서 갈래를 고른다. 하던 다른 갈래의 기록은 paused로 보관되고, 이 갈래에 보관된 기록은 이어진다
+  function startTrack(track) {
+    const { learnerId, wordbookId, fingerprint } = bookContext;
+    const item = Progress.trackInfo(resumeRecord).tracks.find(entry => entry.track === track);
+    if (!item || !item.next) return;
+    const base = resumeRecord || Progress.newRecord(learnerId, wordbookId, fingerprint);
+    beginRun(item.next, Progress.activateStage(base, item.next));
   }
 
-  resumeButton.addEventListener("click", () => beginRun(Progress.nextStage(resumeRecord), resumeRecord));
+  // 결과 화면에서 남은 갈래로 바로 넘어간다
+  function continueWithTrack(track) {
+    const item = Progress.trackInfo(runRecord).tracks.find(entry => entry.track === track);
+    if (!item || !item.next) return;
+    runRecord = Progress.activateStage(runRecord, item.next);
+    startStage(item.next, true);
+  }
+
+  // 갈래를 끝냈을 때 남은 갈래 버튼을 보여 준다. 세 갈래를 다 끝냈으면 true
+  function showNextTrackButtons(visible) {
+    const info = Progress.trackInfo(runRecord);
+    for (const button of nextTrackButtons) {
+      const item = info.tracks.find(entry => entry.track === button.dataset.track);
+      button.hidden = !visible || item.done;
+      button.textContent = nextTrackLabel(item);
+    }
+    return info.complete;
+  }
+
+  trackCards.addEventListener("click", event => {
+    const button = event.target.closest("button[data-track]");
+    if (button) startTrack(button.dataset.track);
+  });
+  for (const button of nextTrackButtons) {
+    button.addEventListener("click", () => continueWithTrack(button.dataset.track));
+  }
+
+  // 기록을 지우고 단어 목록에서 다시 고르게 한다(처음 단어장처럼 "추천" 표시)
+  function restartStudy() {
+    const { learnerId, wordbookId } = bookContext;
+    if (learnerId === null) {
+      guestRecords.delete(wordbookId);
+    } else if (!changeStoredProgress(data => Progress.removeRecord(data, learnerId, wordbookId))) {
+      warnProgress();
+    }
+    renderProgress();
+    focusListAction();
+  }
+
   restartButton.addEventListener("click", () => {
     if (managementLocked()) return;
     restartConfirmation.hidden = false;
@@ -907,6 +1000,7 @@
     currentLog = null;
     stageWarning = "";
     if (savesProgress()) saveRunRecord();
+    else guestRecords.set(runRecord.wordbookId, runRecord);
   }
 
   function showQuestion(question) {
@@ -943,8 +1037,6 @@
     }
     input.focus();
   }
-
-  startButton.addEventListener("click", () => beginRun("meaning"));
 
   reviewButton.addEventListener("click", () => startStage(`${mode}Review`));
 
@@ -993,10 +1085,6 @@
     showQuestion(quiz.currentQuestion());
   }
 
-  for (const [button, stage] of [[spellingButton, "spelling"], [spellingAfterReviewButton, "spelling"],
-    [listeningButton, "listening"], [listeningAfterReviewButton, "listening"]]) {
-    button.addEventListener("click", () => startStage(stage));
-  }
 
   function useListeningEngine(engine) {
     listeningQuiz = engine;
@@ -1220,7 +1308,8 @@
     listeningFields = [];
     if (mode === "listeningReview") {
       completeLearningStage();
-      showReviewSummary("듣기 복습 완료", listeningReview.summary(), reviewLearningResultButton);
+      reviewLearningResultButton.hidden = !showNextTrackButtons(true);
+      showReviewSummary("듣기 복습 완료", listeningReview.summary());
       return;
     }
 
@@ -1228,9 +1317,7 @@
     const targetCount = mainStates.filter(state => state.wrongAttempts > 0).length;
     completeLearningStage(mainStates, targetCount === 0 ? "listeningReview" : null);
     showReviewTargets(targetCount, "듣기");
-    spellingButton.hidden = true;
-    listeningButton.hidden = true;
-    learningResultButton.hidden = targetCount > 0;
+    learningResultButton.hidden = !(showNextTrackButtons(targetCount === 0) && targetCount === 0);
     showSummary("듣기 시험 결과", listeningQuiz.summary());
   }
 
@@ -1303,8 +1390,8 @@
     const spelling = usesEnglishInput();
     if (isReview()) {
       completeLearningStage();
-      showReviewSummary(spelling ? "영어 복습 완료" : "뜻 복습 완료", review.summary(),
-        spelling ? listeningAfterReviewButton : spellingAfterReviewButton);
+      reviewLearningResultButton.hidden = !showNextTrackButtons(true);
+      showReviewSummary(spelling ? "영어 복습 완료" : "뜻 복습 완료", review.summary());
       return;
     }
 
@@ -1312,9 +1399,7 @@
     const targetCount = mainStates.filter(state => state.wrongAttempts > 0).length;
     completeLearningStage(mainStates, targetCount === 0 ? `${mode}Review` : null);
     showReviewTargets(targetCount, spelling ? "영어" : "뜻");
-    spellingButton.hidden = spelling || targetCount > 0;
-    listeningButton.hidden = !spelling || targetCount > 0;
-    learningResultButton.hidden = true;
+    learningResultButton.hidden = !(showNextTrackButtons(targetCount === 0) && targetCount === 0);
     showSummary(spelling ? "영어 쓰기 결과" : "뜻 쓰기 결과", quiz.summary());
   }
 
@@ -1327,15 +1412,12 @@
     reviewButton.textContent = `${label} 복습 시작 (${targetCount}개)`;
   }
 
-  function showReviewSummary(title, { targetCount, rounds, firstRoundPassed, laterRoundsPassed }, nextAction) {
+  function showReviewSummary(title, { targetCount, rounds, firstRoundPassed, laterRoundsPassed }) {
     document.querySelector("#review-target-count").textContent = targetCount;
     document.querySelector("#review-round-count").textContent = rounds;
     document.querySelector("#review-first-round-count").textContent = firstRoundPassed;
     document.querySelector("#review-later-rounds-count").textContent = laterRoundsPassed;
     reviewSummaryTitle.textContent = title;
-    for (const button of [spellingAfterReviewButton, listeningAfterReviewButton, reviewLearningResultButton]) {
-      button.hidden = button !== nextAction;
-    }
     showView(reviewSummaryView);
     reviewSummaryTitle.focus();
   }

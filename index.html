@@ -9,17 +9,17 @@
   <meta name="theme-color" content="#2e2b3d">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233A2A1A'/%3E%3Cpath d='M12 18h8l5 22 7-22h0l7 22 5-22h8l-9 30h-8l-6-19-6 19h-8z' fill='%23FFB938'/%3E%3C/svg%3E">
   <title>WordStep</title>
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20261207">
-  <link rel="stylesheet" href="css/style.css?v=20261207">
-  <script defer src="js/words.js?v=20261207"></script>
-  <script defer src="js/wordbook.js?v=20261207"></script>
-  <script defer src="js/learners.js?v=20261207"></script>
-  <script defer src="js/progress.js?v=20261207"></script>
-  <script defer src="js/engine.js?v=20261207"></script>
-  <script defer src="js/restore.js?v=20261207"></script>
-  <script defer src="js/guardian.js?v=20261207"></script>
-  <script defer src="js/flashcard.js?v=20261207"></script>
-  <script defer src="js/app.js?v=20261207"></script>
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20261209">
+  <link rel="stylesheet" href="css/style.css?v=20261209">
+  <script defer src="js/words.js?v=20261209"></script>
+  <script defer src="js/wordbook.js?v=20261209"></script>
+  <script defer src="js/learners.js?v=20261209"></script>
+  <script defer src="js/progress.js?v=20261209"></script>
+  <script defer src="js/engine.js?v=20261209"></script>
+  <script defer src="js/restore.js?v=20261209"></script>
+  <script defer src="js/guardian.js?v=20261209"></script>
+  <script defer src="js/flashcard.js?v=20261209"></script>
+  <script defer src="js/app.js?v=20261209"></script>
 </head>
 <body>
   <header class="app-band">
@@ -141,9 +141,8 @@ cat 고양이</pre>
         <ol id="stage-track" class="stage-track" aria-label="학습 단계 진행"></ol>
         <small id="guest-progress" hidden>손님은 진행이 저장되지 않아요</small>
         <p id="resume-notice" role="status" hidden></p>
+        <ul id="track-cards" class="track-cards" aria-label="공부 고르기"></ul>
         <div id="resume-actions" class="summary-actions">
-          <button type="button" class="action-button hero-button" id="start-quiz">뜻 쓰기 시작</button>
-          <button type="button" class="action-button hero-button" id="resume-study" hidden>이어서 하기</button>
           <button type="button" class="action-button hero-button" id="repeat-study" hidden>다시 학습하기</button>
           <span class="flashcard-entry">
             <button type="button" class="action-button btn-secondary" id="start-flashcard" aria-describedby="flashcard-entry-note">🃏 카드로 익히기</button>
@@ -296,8 +295,9 @@ cat 고양이</pre>
       <p id="review-targets"></p>
       <div class="summary-actions">
         <button type="button" class="action-button" id="start-review" hidden></button>
-        <button type="button" class="action-button" id="start-spelling" hidden>영어 쓰기 시작</button>
-        <button type="button" class="action-button" id="start-listening" hidden>듣기 시험 시작</button>
+        <button type="button" class="action-button next-track" data-track="meaning" hidden></button>
+        <button type="button" class="action-button next-track" data-track="spelling" hidden></button>
+        <button type="button" class="action-button next-track" data-track="listening" hidden></button>
         <button type="button" class="action-button" id="learning-result" hidden>학습 완료 보기</button>
         <button type="button" class="action-button btn-secondary" id="back-to-list">목록으로 돌아가기</button>
       </div>
@@ -311,8 +311,9 @@ cat 고양이</pre>
         <div><dt>2라운드 이상에서 통과한 단어 수</dt><dd id="review-later-rounds-count"></dd></div>
       </dl>
       <div class="summary-actions">
-        <button type="button" class="action-button" id="review-start-spelling">영어 쓰기 시작</button>
-        <button type="button" class="action-button" id="review-start-listening" hidden>듣기 시험 시작</button>
+        <button type="button" class="action-button next-track" data-track="meaning" hidden></button>
+        <button type="button" class="action-button next-track" data-track="spelling" hidden></button>
+        <button type="button" class="action-button next-track" data-track="listening" hidden></button>
         <button type="button" class="action-button" id="review-learning-result" hidden>학습 완료 보기</button>
         <button type="button" class="action-button btn-secondary" id="review-back-to-list">목록으로 돌아가기</button>
       </div>

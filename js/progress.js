@@ -193,7 +193,97 @@ const Progress = (() => {
     return record.current && record.current.stage === stage ? record.current.log : null;
   }
 
+  // ---------- 공부 순서 고르기: 세 갈래 (2026-12-09) ----------
+  // 갈래마다 "시험 → 그 복습"이 짝이다. 갈래는 아무 순서로 해도 된다. 세 갈래를 다 끝내면 단어장 완료.
+  // 저장 형식은 그대로(v1)이고, 선택 칸 paused 하나만 더한다:
+  //   paused: { meaning|spelling|listening: { stage, log } } = 다른 갈래로 옮길 때 보관한 하던 답 기록.
+  // 옛 앱의 isRecord는 모르는 칸을 보지 않으므로 paused가 있어도 기록을 손상으로 보지 않는다.
+  const TRACKS = Object.freeze({
+    meaning: Object.freeze(["meaning", "meaningReview"]),
+    spelling: Object.freeze(["spelling", "spellingReview"]),
+    listening: Object.freeze(["listening", "listeningReview"])
+  });
+  const TRACK_NAMES = Object.freeze(["meaning", "spelling", "listening"]);
+
+  function trackOf(stage) {
+    return TRACK_NAMES.find(track => TRACKS[track].indexOf(stage) !== -1) || null;
+  }
+
+  function trackNext(record, track) {
+    return TRACKS[track].find(stage => record.completedStages.indexOf(stage) === -1) || null;
+  }
+
+  function isTrackLog(record, track, entry) {
+    return isObject(entry) && typeof entry.stage === "string" && Array.isArray(entry.log) &&
+      entry.stage === trackNext(record, track);
+  }
+
+  // 이상하거나 쓸 수 없는 paused 칸만 버린다(기록의 나머지는 그대로 살린다).
+  // 지금 하던 갈래(current)와 같은 갈래의 paused도 버린다(current가 우선).
+  function cleanPaused(record) {
+    if (!record || !Object.prototype.hasOwnProperty.call(record, "paused")) return record;
+    const source = isObject(record.paused) ? record.paused : {};
+    const currentTrack = record.current ? trackOf(record.current.stage) : null;
+    const paused = {};
+    for (const track of TRACK_NAMES) {
+      if (track !== currentTrack && isTrackLog(record, track, source[track])) paused[track] = source[track];
+    }
+    const result = { ...record };
+    if (Object.keys(paused).length) result.paused = paused;
+    else delete result.paused;
+    return result;
+  }
+
+  // 갈래별 상태. record가 없으면(처음) 모두 "안 함"
+  function trackInfo(record) {
+    const clean = record ? cleanPaused(record) : null;
+    const tracks = TRACK_NAMES.map(track => {
+      const next = clean ? trackNext(clean, track) : TRACKS[track][0];
+      let started = false;
+      if (clean && next) {
+        started = Boolean(clean.current && clean.current.stage === next && Array.isArray(clean.current.log)) ||
+          Boolean(clean.paused && clean.paused[track]);
+      }
+      return {
+        track,
+        next,
+        done: next === null,
+        started,
+        missingStates: next === TRACKS[track][1] && !(clean && Array.isArray(clean.stageStates[track]))
+      };
+    });
+    return {
+      tracks,
+      complete: tracks.every(item => item.done),
+      fresh: !clean || (!clean.completedStages.length && !clean.current && !clean.paused)
+    };
+  }
+
+  // stage를 시작하기 전에 부른다. 하던 다른 갈래의 기록은 paused로 보관하고,
+  // 이 갈래에 보관된 기록이 있으면 current로 꺼낸다. 그 뒤 currentLog(record, stage)로 이어하기를 한다.
+  function activateStage(record, stage) {
+    const clean = cleanPaused(record);
+    const track = trackOf(stage);
+    const paused = { ...(clean.paused || {}) };
+    let current = null;
+    if (clean.current) {
+      const currentTrack = trackOf(clean.current.stage);
+      if (clean.current.stage === stage) {
+        current = clean.current;
+      } else if (currentTrack && currentTrack !== track && isTrackLog(clean, currentTrack, clean.current)) {
+        paused[currentTrack] = clean.current;
+      }
+    }
+    if (!current && paused[track] && paused[track].stage === stage) current = paused[track];
+    delete paused[track];
+    const result = { ...clean, current };
+    if (Object.keys(paused).length) result.paused = paused;
+    else delete result.paused;
+    return result;
+  }
+
   return {
+    TRACKS, TRACK_NAMES, trackOf, trackInfo, activateStage, cleanPaused,
     STAGES, recordedMethods, MAX_LOG, record, replay, fingerprint, loadProgress, saveProgress, getRecord, putRecord,
     removeRecord: (data, learnerId, wordbookId) => removeRecords(data, (_, key) => key !== recordKey(learnerId, wordbookId)),
     removeLearnerRecords: (data, learnerId) => removeRecords(data, record => record.learnerId !== learnerId),
