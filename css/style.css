@@ -1536,3 +1536,95 @@ h2 {
   color: var(--color-text);
   font-weight: 800;
 }
+
+/* ---------- 단어장 링크·QR (2026-12-11) ---------- */
+#receive-link-start {
+  margin-inline-start: var(--space-1);
+}
+
+.receive-link-form {
+  display: grid;
+  gap: 8px;
+  margin: var(--space-2) 0;
+}
+
+.receive-link-form textarea,
+#share-url {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.share-qr-box {
+  display: flex;
+  justify-content: center;
+  margin: var(--space-2) 0;
+}
+
+#share-qr {
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  image-rendering: pixelated;
+  border: 2px solid var(--color-border);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+#share-qr.qr-dense {
+  max-width: 100%;
+}
+
+.share-note:not(:empty) {
+  padding: var(--space-1) var(--space-2);
+  border-radius: 12px;
+  background: var(--color-card);
+  border: 2px solid var(--color-border);
+  font-weight: 700;
+}
+
+.share-qr-note {
+  text-align: center;
+  color: var(--color-text-soft);
+}
+
+a.action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.import-question {
+  font-size: 1.25rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.import-words {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: var(--space-2) 0;
+  padding: var(--space-1) var(--space-1) var(--space-1) 2.5em;
+  border: 2px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card);
+  overflow-wrap: anywhere;
+}
+
+.import-english {
+  font-weight: 800;
+}
+
+.import-app-box {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.import-app-box p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

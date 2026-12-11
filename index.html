@@ -9,17 +9,19 @@
   <meta name="theme-color" content="#2e2b3d">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233A2A1A'/%3E%3Cpath d='M12 18h8l5 22 7-22h0l7 22 5-22h8l-9 30h-8l-6-19-6 19h-8z' fill='%23FFB938'/%3E%3C/svg%3E">
   <title>WordStep</title>
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20261211">
-  <link rel="stylesheet" href="css/style.css?v=20261211">
-  <script defer src="js/words.js?v=20261211"></script>
-  <script defer src="js/wordbook.js?v=20261211"></script>
-  <script defer src="js/learners.js?v=20261211"></script>
-  <script defer src="js/progress.js?v=20261211"></script>
-  <script defer src="js/engine.js?v=20261211"></script>
-  <script defer src="js/restore.js?v=20261211"></script>
-  <script defer src="js/guardian.js?v=20261211"></script>
-  <script defer src="js/flashcard.js?v=20261211"></script>
-  <script defer src="js/app.js?v=20261211"></script>
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20261212">
+  <link rel="stylesheet" href="css/style.css?v=20261212">
+  <script defer src="js/words.js?v=20261212"></script>
+  <script defer src="js/wordbook.js?v=20261212"></script>
+  <script defer src="js/learners.js?v=20261212"></script>
+  <script defer src="js/progress.js?v=20261212"></script>
+  <script defer src="js/engine.js?v=20261212"></script>
+  <script defer src="js/restore.js?v=20261212"></script>
+  <script defer src="js/guardian.js?v=20261212"></script>
+  <script defer src="js/flashcard.js?v=20261212"></script>
+  <script defer src="js/qrcode.js?v=20261212"></script>
+  <script defer src="js/sharelink.js?v=20261212"></script>
+  <script defer src="js/app.js?v=20261212"></script>
 </head>
 <body>
   <header class="app-band">
@@ -54,6 +56,17 @@
         <p id="learner-message" role="status"></p>
       </fieldset>
       <button type="button" class="action-button btn-secondary" id="new-wordbook">새 단어장 만들기</button>
+      <button type="button" class="action-button btn-secondary" id="receive-link-start">🔗 링크로 단어장 받기</button>
+      <form id="receive-link-form" class="notice-card receive-link-form" hidden>
+        <label for="receive-link-text">받은 링크를 붙여 넣어 주세요</label>
+        <textarea id="receive-link-text" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <p id="receive-link-message" role="status"></p>
+        <div class="summary-actions">
+          <button type="button" class="action-button btn-secondary" id="receive-link-paste">붙여넣기</button>
+          <button type="submit" class="action-button">열기</button>
+          <button type="button" class="action-button btn-text" id="receive-link-cancel">취소</button>
+        </div>
+      </form>
       <p id="show-all-row"><label><input id="show-all-wordbooks" type="checkbox"> 모든 단어장 보기</label></p>
       <p id="hidden-wordbooks" role="status" hidden></p>
       <div id="wordbook-cards"></div>
@@ -120,6 +133,7 @@ cat 고양이</pre>
         <div class="summary-actions">
           <button type="submit" class="action-button btn-secondary">확인하기</button>
           <button type="button" class="action-button" id="save-wordbook" disabled>저장</button>
+          <button type="button" class="action-button btn-secondary" id="make-link" disabled>🔗 링크·QR 만들기</button>
           <button type="button" class="action-button btn-text" id="cancel-editor">취소</button>
         </div>
       </form>
@@ -132,6 +146,38 @@ cat 고양이</pre>
           <tbody id="preview-rows"></tbody>
         </table>
       </div>
+    </section>
+    <section id="share-view" aria-labelledby="share-title" hidden>
+      <h1 id="share-title" tabindex="-1">단어장 보내기</h1>
+      <p id="share-summary"></p>
+      <p id="share-note" class="share-note" role="status"></p>
+      <div class="share-qr-box"><img id="share-qr" alt="단어장 QR 코드" hidden></div>
+      <p id="share-qr-note" class="share-qr-note"></p>
+      <label for="share-url">링크</label>
+      <textarea id="share-url" rows="3" readonly spellcheck="false"></textarea>
+      <div class="summary-actions">
+        <button type="button" class="action-button" id="share-native" hidden>공유하기 (문자·메일)</button>
+        <button type="button" class="action-button btn-secondary" id="share-copy">링크 복사</button>
+        <a class="action-button btn-secondary" id="share-mail">메일로 보내기</a>
+        <button type="button" class="action-button btn-text" id="share-back">돌아가기</button>
+      </div>
+      <p id="share-message" role="status"></p>
+    </section>
+    <section id="import-view" aria-labelledby="import-title" hidden>
+      <h1 id="import-title" tabindex="-1">단어장 받기</h1>
+      <p id="import-question" class="import-question"></p>
+      <div id="import-app-box" class="notice-card import-app-box" hidden>
+        <p>홈 화면 앱으로 공부하나요? → [링크 복사]를 누르고, 홈 화면 앱에서 '🔗 링크로 단어장 받기'에 붙여 넣으세요.</p>
+        <button type="button" class="action-button btn-secondary" id="import-copy-link">링크 복사</button>
+        <p id="import-copy-message" role="status"></p>
+      </div>
+      <p id="import-notice" class="notice-card" hidden></p>
+      <ol id="import-words" class="import-words"></ol>
+      <div class="summary-actions">
+        <button type="button" class="action-button" id="import-confirm">추가하기</button>
+        <button type="button" class="action-button btn-text" id="import-cancel">추가하지 않기</button>
+      </div>
+      <p id="import-message" role="status"></p>
     </section>
     <section id="list-view" aria-labelledby="list-title" hidden>
       <div class="list-hero">

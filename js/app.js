@@ -51,7 +51,10 @@
   const completionView = document.querySelector("#completion-view");
   const guardianView = document.querySelector("#guardian-view");
   const flashcardView = document.querySelector("#flashcard-view");
-  const views = [homeView, guardianView, editorView, listView, quizView, listeningView, summaryView, reviewSummaryView, completionView, flashcardView];
+  const shareView = document.querySelector("#share-view");
+  const importView = document.querySelector("#import-view");
+  const views = [homeView, guardianView, editorView, listView, quizView, listeningView, summaryView, reviewSummaryView, completionView, flashcardView,
+    shareView, importView];
   const guardianButton = document.querySelector("#guardian-button");
   const guardianMessage = document.querySelector("#guardian-message");
   const guardianPanels = {
@@ -722,6 +725,8 @@
     bookLearner.value = (book ? Wordbook.effectiveLearnerId(book, learnerIds) : learnerData.currentId) ?? "";
     confirmedDraft = null;
     saveButton.disabled = true;
+    linkDraft = null;
+    makeLinkButton.disabled = true;
     editorMessage.textContent = "";
     preview.hidden = true;
     showView(editorView);
@@ -740,6 +745,9 @@
     const result = Wordbook.validateWordbook(bookTitle.value, bookText.value, books, editingBook?.id);
     confirmedDraft = result;
     saveButton.disabled = result.errorCount > 0;
+    // 링크는 이 기기의 단어장과 제목이 겹쳐도 만들 수 있다(받는 쪽에서 이름을 바꿔 준다)
+    linkDraft = Wordbook.validateWordbook(bookTitle.value, bookText.value, [], null);
+    makeLinkButton.disabled = linkDraft.errorCount > 0;
     editorMessage.textContent = "";
     document.querySelector("#preview-summary").textContent =
       `단어 ${result.words.length}개, 오류 ${result.errorCount}개, 주의 ${result.warningCount}개`;
@@ -760,6 +768,8 @@
     if (event.target === bookLearner) return;
     confirmedDraft = null;
     saveButton.disabled = true;
+    linkDraft = null;
+    makeLinkButton.disabled = true;
   });
   saveButton.addEventListener("click", () => {
     if (managementLocked() || !confirmedDraft || confirmedDraft.errorCount) return;
@@ -1732,5 +1742,274 @@
   });
   // ---------- 카드로 익히기 끝 ----------
 
+  // ---------- 단어장 링크·QR (2026-12-11) ----------
+  // 보내기: 단어장 편집 화면에서 확인한 목록으로 링크(# 뒤에 단어를 줄여 담음)와 QR을 만든다. 서버로 보내지 않는다.
+  // 받기: 링크를 열거나(QR 포함) 홈에서 링크를 붙여 넣으면 물어본 뒤 새 단어장을 만든다. 기존 단어장·기록은 건드리지 않는다.
+  // 받기는 보호자 잠금 중에도 된다(보호자가 보낸 링크를 아이가 받는 용도).
+  const makeLinkButton = document.querySelector("#make-link");
+  const shareTitle = document.querySelector("#share-title");
+  const shareUrl = document.querySelector("#share-url");
+  const shareQr = document.querySelector("#share-qr");
+  const shareMessage = document.querySelector("#share-message");
+  const shareNative = document.querySelector("#share-native");
+  const importTitle = document.querySelector("#import-title");
+  const importConfirm = document.querySelector("#import-confirm");
+  const importNotice = document.querySelector("#import-notice");
+  const importMessage = document.querySelector("#import-message");
+  const receiveForm = document.querySelector("#receive-link-form");
+  const receiveText = document.querySelector("#receive-link-text");
+  const receiveMessage = document.querySelector("#receive-link-message");
+  let linkDraft = null;
+  let sharePayload = null;
+  let pendingImport = null;
+  let importLink = "";
+  const importAppBox = document.querySelector("#import-app-box");
+  const importCopyMessage = document.querySelector("#import-copy-message");
+
+  // 홈 화면에 추가한 앱으로 열렸는지(iPad Safari: navigator.standalone, 그 밖: display-mode)
+  function isHomeScreenApp() {
+    if (window.navigator.standalone === true) return true;
+    return Boolean(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  }
+
+  // 받침이 있으면(ㄹ 받침 제외) "으로", 아니면 "로"
+  function toParticle(word) {
+    const last = word.charCodeAt(word.length - 1);
+    if (last < 0xAC00 || last > 0xD7A3) return "(으)로";
+    const final = (last - 0xAC00) % 28;
+    return final === 0 || final === 8 ? "로" : "으로";
+  }
+
+  function drawQr(qr) {
+    const quiet = 4;
+    const scale = Math.max(2, Math.floor(640 / (qr.size + quiet * 2)));
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = (qr.size + quiet * 2) * scale;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#000000";
+    qr.modules.forEach((row, y) => row.forEach((dark, x) => {
+      if (dark) context.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
+    }));
+    return canvas.toDataURL("image/png");
+  }
+
+  function showShare({ title, words }) {
+    const { url, shareable } = ShareLink.buildUrl(window.location, { title, words });
+    sharePayload = { title, words, url };
+    document.querySelector("#share-summary").textContent = `'${title}' · 단어 ${words.length}개`;
+    document.querySelector("#share-note").textContent = shareable ? "" :
+      "지금은 이 컴퓨터의 파일로 열려 있어서 이 링크는 다른 기기에서 열리지 않아요. 인터넷 주소의 앱에서 만들어 주세요.";
+    const qr = QRCode.create(url);
+    const qrNote = document.querySelector("#share-qr-note");
+    if (qr) {
+      shareQr.src = drawQr(qr);
+      shareQr.hidden = false;
+      // 촘촘한 QR은 화면 폭을 다 써서 크게 보여 준다
+      shareQr.classList.toggle("qr-dense", qr.version > 20);
+      qrNote.textContent = qr.version > 30
+        ? "QR이 촘촘해요. 화면을 크게 해서 비추거나 링크로 보내 주세요."
+        : "휴대폰·아이패드 카메라로 비추면 열려요. 그림을 길게 누르면 저장할 수 있어요.";
+    } else {
+      shareQr.removeAttribute("src");
+      shareQr.hidden = true;
+      qrNote.textContent = "단어가 많아 QR 하나에 담을 수 없어요. 링크로 보내 주세요.";
+    }
+    shareUrl.value = url;
+    shareNative.hidden = typeof navigator.share !== "function";
+    const body = `단어장 '${title}' (단어 ${words.length}개)\n아래 링크를 열면 WordStep에 추가할 수 있어요.\n\n${url}`;
+    document.querySelector("#share-mail").href =
+      `mailto:?subject=${encodeURIComponent(`단어장: ${title}`)}&body=${encodeURIComponent(body)}`;
+    shareMessage.textContent = "";
+    showView(shareView);
+    shareTitle.focus();
+  }
+
+  makeLinkButton.addEventListener("click", () => {
+    if (!linkDraft || linkDraft.errorCount) return;
+    showShare(linkDraft);
+  });
+  shareNative.addEventListener("click", () => {
+    if (!sharePayload || typeof navigator.share !== "function") return;
+    navigator.share({
+      title: `단어장: ${sharePayload.title}`,
+      text: `단어장 '${sharePayload.title}' (단어 ${sharePayload.words.length}개)`,
+      url: sharePayload.url
+    }).catch(() => {});
+  });
+  // 글자를 복사한다. 클립보드를 못 쓰면 숨은 칸을 골라 복사를 시도하고, 그것도 안 되면 failText를 보여 준다
+  function copyText(text, message, failText) {
+    const copied = () => { message.textContent = "링크를 복사했어요"; };
+    const fallback = () => {
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.setAttribute("readonly", "");
+      field.className = "visually-hidden";
+      document.body.append(field);
+      field.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (error) {
+        ok = false;
+      }
+      field.remove();
+      message.textContent = ok ? "링크를 복사했어요" : failText;
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(copied, fallback);
+    else fallback();
+  }
+
+  document.querySelector("#share-copy").addEventListener("click", () => {
+    copyText(shareUrl.value, shareMessage, "링크 칸을 길게 눌러 복사해 주세요");
+  });
+  document.querySelector("#share-back").addEventListener("click", () => {
+    showView(editorView);
+    makeLinkButton.focus();
+  });
+
+  function sameWords(left, right) {
+    return left.length === right.length && left.every((word, index) =>
+      word.english === right[index].english && word.korean === right[index].korean);
+  }
+
+  // 받은 단어장 이름이 겹치면 "이름 (2)"처럼 바꾼다
+  function freeTitle(title, existing) {
+    const taken = new Set(existing.map(book => book.title.toLowerCase()).concat(Wordbook.exampleTitle.toLowerCase()));
+    if (!taken.has(title.toLowerCase())) return title;
+    for (let number = 2; ; number += 1) {
+      const suffix = ` (${number})`;
+      const base = Array.from(title).slice(0, Wordbook.titleLimit - suffix.length).join("").trim();
+      if (!taken.has(`${base}${suffix}`.toLowerCase())) return `${base}${suffix}`;
+    }
+  }
+
+  // 링크 글자를 읽어 받기 화면을 연다. 읽을 수 없으면 알림 문구를 돌려준다
+  // fromAddress: 링크·QR로 열린 주소(true)인지, 홈에서 붙여 넣은 링크(false)인지
+  function openImport(text, fromAddress = false) {
+    const payload = ShareLink.decode(text);
+    if (!payload) return "링크를 읽을 수 없어요. 링크가 잘렸을 수 있으니 받은 링크 전체를 다시 열어 주세요.";
+    const loaded = Wordbook.loadWordbooks(storage);
+    if (loaded.status === "unavailable") return storageError;
+    books = loaded.wordbooks;
+    const checked = Wordbook.validateWordbook(payload.title, Wordbook.formatWordLines(payload.words), [], null);
+    if (checked.errorCount || checked.words.length !== payload.words.length) {
+      return "링크 안의 단어장에 문제가 있어 추가할 수 없어요. 보낸 사람에게 다시 만들어 달라고 해 주세요.";
+    }
+    const title = freeTitle(checked.title, books);
+    const duplicate = books.find(book => sameWords(book.words, checked.words)) || null;
+    pendingImport = { title, words: checked.words };
+    document.querySelector("#import-question").textContent =
+      `이 단어 ${checked.words.length}개를 단어장 '${title}'${toParticle(title)} 추가할까요?`;
+    const notes = [];
+    if (duplicate) notes.push(`이미 같은 단어로 된 단어장 '${duplicate.title}'이 있어요. 이 링크를 전에 받았을 수 있어요.`);
+    if (title !== checked.title) notes.push(`같은 이름의 단어장이 있어서 '${title}'(이)라는 이름으로 추가해요.`);
+    importNotice.textContent = notes.join(" ");
+    importNotice.hidden = !notes.length;
+    // 홈 화면 앱은 Safari와 저장소가 따로라, Safari로 열렸으면 홈 화면 앱에 옮겨 받는 방법을 알려 준다
+    const inBrowser = fromAddress && !isHomeScreenApp();
+    importLink = inBrowser ? `${window.location.href.split("#")[0]}#${text.slice(text.indexOf(ShareLink.prefix))}` : "";
+    importAppBox.hidden = !inBrowser;
+    importCopyMessage.textContent = "";
+    const here = inBrowser ? "여기(Safari)에 추가하기" : "추가하기";
+    importConfirm.textContent = duplicate ? `그래도 ${here}` : here;
+    document.querySelector("#import-words").replaceChildren(...checked.words.map(({ english, korean }) => {
+      const item = document.createElement("li");
+      const word = document.createElement("span");
+      word.lang = "en";
+      word.className = "import-english";
+      word.textContent = english;
+      item.append(word, ` — ${korean}`);
+      return item;
+    }));
+    importMessage.textContent = "";
+    showView(importView);
+    importTitle.focus();
+    return "";
+  }
+
+  importConfirm.addEventListener("click", () => {
+    if (!pendingImport) return;
+    const loaded = Wordbook.loadWordbooks(storage);
+    if (loaded.status === "unavailable") {
+      importMessage.textContent = storageError;
+      return;
+    }
+    const title = freeTitle(pendingImport.title, loaded.wordbooks);
+    const draft = { title, words: pendingImport.words, learnerId: learnerData.currentId || null };
+    if (!Wordbook.saveWordbooks(storage, Wordbook.updateWordbook(loaded.wordbooks, draft))) {
+      importMessage.textContent = storageError;
+      return;
+    }
+    pendingImport = null;
+    showHome();
+    homeMessage.textContent = `'${title}' 단어장을 추가했어요`;
+  });
+  document.querySelector("#import-cancel").addEventListener("click", () => {
+    pendingImport = null;
+    showHome();
+  });
+
+  document.querySelector("#receive-link-start").addEventListener("click", () => {
+    receiveForm.hidden = false;
+    receiveMessage.textContent = "";
+    receiveText.focus();
+  });
+  document.querySelector("#import-copy-link").addEventListener("click", () => {
+    if (importLink) copyText(importLink, importCopyMessage, "복사가 안 돼요. 받은 메일·문자의 링크를 길게 눌러 복사해 주세요");
+  });
+  document.querySelector("#receive-link-paste").addEventListener("click", () => {
+    const failed = () => {
+      receiveMessage.textContent = "붙여넣기가 안 돼요. 위 칸을 길게 눌러 '붙여넣기'를 골라 주세요";
+      receiveText.focus();
+    };
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      failed();
+      return;
+    }
+    navigator.clipboard.readText().then(text => {
+      if (!text) {
+        failed();
+        return;
+      }
+      receiveText.value = text;
+      receiveMessage.textContent = "붙여 넣었어요. '열기'를 눌러 주세요";
+    }, failed);
+  });
+  document.querySelector("#receive-link-cancel").addEventListener("click", () => {
+    receiveForm.hidden = true;
+    receiveText.value = "";
+  });
+  receiveForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const problem = openImport(receiveText.value);
+    if (problem) {
+      receiveMessage.textContent = problem;
+      return;
+    }
+    receiveText.value = "";
+    receiveForm.hidden = true;
+  });
+
+  // 주소에 단어장 링크(#wb=…)가 있으면 받기 화면을 연다. 새로고침 때 다시 묻지 않게 주소에서 지운다
+  function checkLinkInAddress() {
+    const hash = window.location.hash;
+    if (hash.indexOf(ShareLink.prefix) === -1) return;
+    try {
+      history.replaceState(null, "", window.location.href.split("#")[0]);
+    } catch (error) {
+      // 주소를 못 지워도 받기는 계속한다
+    }
+    const problem = openImport(hash, true);
+    if (problem) {
+      showHome();
+      homeMessage.textContent = problem;
+    }
+  }
+  window.addEventListener("hashchange", checkLinkInAddress);
+  // ---------- 단어장 링크·QR 끝 ----------
+
   showHome();
+  checkLinkInAddress();
 })();
