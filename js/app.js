@@ -1349,6 +1349,13 @@
       return;
     }
     persistCurrent();
+    // 아깝다(2026-12-11): 틀린 횟수에 넣지 않고 쓴 답을 남겨 둔 채 한 번 더 쓰게 한다
+    if (result.outcome === "close") {
+      setFeedback("아깝다! 다시 써 볼래?", "info");
+      input.focus();
+      input.select();
+      return;
+    }
     if (result.outcome === "retry") {
       setFeedback(`✕ 다시 해 보세요 (남은 기회 ${result.remaining}번)`, "error");
       input.focus();

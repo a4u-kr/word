@@ -12,11 +12,13 @@ const Wordbook = (() => {
   let sequence = 0;
 
   // 괄호 짝이 맞으면 괄호와 그 안을 지운 글자, 짝이 안 맞으면 null(js/engine.js의 채점 규칙과 같다)
+  const openParens = "(（[［{｛<＜〈「";
+  const closeParens = ")）]］}｝>＞〉」";
   function outsideParens(value) {
     let depth = 0;
     for (const char of value) {
-      if ("(（".indexOf(char) !== -1) depth += 1;
-      else if (")）".indexOf(char) !== -1) depth -= 1;
+      if (openParens.indexOf(char) !== -1) depth += 1;
+      else if (closeParens.indexOf(char) !== -1) depth -= 1;
       if (depth < 0) return null;
     }
     if (depth !== 0) return null;
@@ -24,7 +26,7 @@ const Wordbook = (() => {
     let previous;
     do {
       previous = result;
-      result = result.replace(/[(（][^()（）]*[)）]/g, "");
+      result = result.replace(/[(（[［{｛<＜〈「][^()（）[\]［］{}｛｝<>＜＞〈〉「」]*[)）\]］}｝>＞〉」]/g, "");
     } while (result !== previous);
     return result;
   }
@@ -85,7 +87,7 @@ const Wordbook = (() => {
       if (/[,，、;/]/u.test(outside === null ? row.korean : outside) && !row.errors.length) {
         row.warnings.push("뜻 중 하나만 맞게 써도 정답이에요");
       }
-      if (/[()（）]/u.test(row.korean)) {
+      if (/[()（）[\]［］{}｛｝<>＜＞〈〉「」]/u.test(row.korean)) {
         row.warnings.push(outside === null
           ? "괄호 짝이 맞지 않아요(괄호까지 그대로 써야 정답이에요)"
           : "괄호 안은 안 써도 정답이에요");

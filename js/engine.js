@@ -9,8 +9,21 @@ function normalizeSpelling(value) {
 // 여러 뜻: 쉼표(, ， 、)·세미콜론(;)·슬래시(/)로 나눈다. 괄호로는 나누지 않는다.
 // 괄호 안의 기호로는 나누지 않는다("(상, 벌을) 주다"는 한 뜻). 괄호 짝이 안 맞으면 괄호를 무시하고 나눈다.
 const meaningSeparators = /[,，、;/]/;
-const openParens = "(（";
-const closeParens = ")）";
+// 괄호 종류(2026-12-11 넓힘): ( ) （ ） [ ] ［ ］ { } ｛ ｝ < > ＜ ＞ 〈 〉 「 」
+const openParens = "(（[［{｛<＜〈「";
+const closeParens = ")）]］}｝>＞〉」";
+const escapeClass = chars => chars.replace(/[\]\[\\^-]/g, "\\$&");
+const parenGroup = new RegExp("[" + escapeClass(openParens) + "][^" + escapeClass(openParens + closeParens) + "]*[" +
+  escapeClass(closeParens) + "]", "g");
+const parenChars = new RegExp("[" + escapeClass(openParens + closeParens) + "]", "g");
+
+// 자리 표시 기호(2026-12-11): ~ ～ 〜 … ... ○ ◯ △ □ _ ＿ 는 채점에서 뺀다
+const placeholderRun = /(?:[~～〜…○◯△□_＿]|\.{2,})+/g;
+const placeholderMark = "\u0001";
+// 받침 따라 바뀌는 조사는 같은 것으로 본다
+const particleCanon = { "을": "을", "를": "을", "이": "이", "가": "이", "은": "은", "는": "은", "와": "와", "과": "와", "으로": "로", "로": "로" };
+// 뜻 맨 앞의 "자리 표시 + 조사" 묶음(통째로 빼도 정답)
+const leadingGroup = /^\s*(?:[~～〜…○◯△□_＿]|\.{2,})+\s*(?:에게서|에게|에서|한테|으로|을|를|이|가|은|는|와|과|에|께|로|의|도)?\s*/;
 
 function splitOutsideParens(value) {
   const pieces = [];
@@ -40,12 +53,18 @@ function meaningParts(value) {
     .filter(part => meaningKey(part) !== "");
 }
 
-// 뜻 비교용: 앞뒤·안쪽 띄어쓰기를 모두 무시한다. 끝의 "~다"는 그대로 둔다.
+// 뜻 비교용 글자: 띄어쓰기·자리 표시 기호를 빼고, 조사는 한 모양으로 맞춘다. 끝의 "~다"는 그대로 둔다.
+// 조사로 보는 곳: ① 자리 표시 기호 바로 뒤, ② 두 글자 이상 낱말의 끝 글자이고 뒤에 띄어쓰기나 닫는 괄호가 있을 때.
+// 그래서 "가다"·"이다"처럼 낱말 안의 글자는 바꾸지 않는다.
 function meaningKey(value) {
-  return value.normalize("NFC").replace(/\s+/g, "");
+  return value.normalize("NFC")
+    .replace(placeholderRun, placeholderMark)
+    .replace(/\u0001\s*(으로|을|를|이|가|은|는|와|과|로)(?!다(?:\s|$))/g, (_, particle) => placeholderMark + particleCanon[particle])
+    .replace(/([가-힣])(으로|을|를|이|가|은|는|와|과|로)(?=[\s)）\]］}｝>＞〉」])/g, (_, before, particle) => before + particleCanon[particle])
+    .replace(/[\u0001\s]/g, "");
 }
 
-// 괄호(소괄호·전각 소괄호) 짝이 맞는지
+// 괄호 짝이 맞는지
 function hasBalancedParens(key) {
   let depth = 0;
   let found = false;
@@ -68,18 +87,24 @@ function withoutParenGroups(key) {
   let previous;
   do {
     previous = result;
-    result = result.replace(/[(（][^()（）]*[)）]/g, "");
+    result = result.replace(parenGroup, "");
   } while (result !== previous);
   return result;
 }
 
-// 단어장 뜻 한 조각을 정답으로 인정하는 모양들(2026-12-09 대표님 결정):
-// 원래 그대로 "(상을)주다", 괄호째 뺀 것 "주다", 괄호 기호만 뺀 것 "상을주다". 빈 글자는 인정하지 않는다
+// 단어장 뜻 한 조각을 정답으로 인정하는 모양들(2026-12-09·12-11 대표님 결정):
+// 원래 그대로 "(상을)주다", 괄호째 뺀 것 "주다", 괄호 기호만 뺀 것 "상을주다".
+// 뜻 맨 앞이 "~을 돌보다"처럼 자리 표시+조사 묶음이면 그 묶음을 뺀 "돌보다"도 인정한다. 빈 글자는 인정하지 않는다
 function meaningForms(part) {
-  const key = meaningKey(part);
-  const forms = [key];
-  if (hasBalancedParens(key)) {
-    for (const form of [withoutParenGroups(key), key.replace(/[()（）]/g, "")]) {
+  const variants = [part];
+  const stripped = part.normalize("NFC").replace(leadingGroup, "");
+  if (stripped !== part.normalize("NFC") && Array.from(meaningKey(stripped)).length >= 2) variants.push(stripped);
+  const forms = [];
+  for (const variant of variants) {
+    const key = meaningKey(variant);
+    const candidates = [key];
+    if (hasBalancedParens(key)) candidates.push(withoutParenGroups(key), key.replace(parenChars, ""));
+    for (const form of candidates) {
       if (form && forms.indexOf(form) === -1) forms.push(form);
     }
   }
@@ -95,6 +120,16 @@ function answerForms(piece) {
 
 function sharesForm(forms, options) {
   return forms.some(form => options.indexOf(form) !== -1);
+}
+
+function allMeaningOptions(korean) {
+  const options = meaningForms(korean);
+  for (const part of meaningParts(korean)) {
+    for (const form of meaningForms(part)) {
+      if (options.indexOf(form) === -1) options.push(form);
+    }
+  }
+  return options;
 }
 
 // 아이 답을 같은 기호로 나눈 조각이 모두 단어장 뜻 중에 있으면 정답(하나라도 틀리면 오답).
@@ -119,7 +154,52 @@ function otherMeanings(answer, korean) {
   return meaningParts(korean).filter(part => !sharesForm(meaningForms(part), used));
 }
 
-function createQuiz(words, { answerField, promptField, promptKey, normalize, matches }) {
+// 글자(음절) 단위 편집 거리
+function editDistance(a, b) {
+  const left = Array.from(a);
+  const right = Array.from(b);
+  let previous = right.map((_, index) => index + 1);
+  previous.unshift(0);
+  for (let i = 1; i <= left.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= right.length; j += 1) {
+      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1,
+        previous[j - 1] + (left[i - 1] === right[j - 1] ? 0 : 1));
+    }
+    previous = current;
+  }
+  return previous[right.length];
+}
+
+// "아깝다! 다시 써 볼래?"(2026-12-11): 틀렸지만 한두 글자 차이(오타 수준)인지.
+// 2글자 이하 뜻은 기회 없음, 3~5글자는 1글자 차이까지, 6글자 이상은 2글자 차이까지. 정답으로 바꿔 주지는 않는다.
+function closeLimit(length) {
+  if (length <= 2) return 0;
+  return length <= 5 ? 1 : 2;
+}
+
+// 둘 다 "~다"로 끝나는데 "다" 바로 앞 글자(동사의 중심)가 다르면 오타가 아니라 다른 낱말로 본다(예: 주다/받다)
+function differentVerb(a, b) {
+  const left = Array.from(a);
+  const right = Array.from(b);
+  return left.length >= 2 && right.length >= 2 && left[left.length - 1] === "다" && right[right.length - 1] === "다" &&
+    left[left.length - 2] !== right[right.length - 2];
+}
+
+function isMeaningClose(answer, korean) {
+  if (!meaningKey(answer) || meaningParts(answer).length === 0) return false;
+  if (isMeaningCorrect(answer, korean)) return false;
+  const answers = answerForms(answer);
+  return allMeaningOptions(korean).some(option => {
+    const limit = closeLimit(Array.from(option).length);
+    return limit > 0 && answers.some(form => {
+      const distance = editDistance(form, option);
+      return distance > 0 && distance <= limit && !differentVerb(form, option);
+    });
+  });
+}
+
+function createQuiz(words, { answerField, promptField, promptKey, normalize, matches, isClose = null }) {
   const states = words.map(({ id }) => ({
     id,
     attempts: 0,
@@ -127,6 +207,8 @@ function createQuiz(words, { answerField, promptField, promptKey, normalize, mat
     revealed: false,
     passed: false
   }));
+  // 아깝다 기회를 쓴 문제(저장되는 단어 상태에는 넣지 않는다. 이어하기는 답 기록을 다시 돌려 똑같이 만든다)
+  const closeUsed = new Set();
   let index = 0;
 
   function currentQuestion() {
@@ -145,13 +227,20 @@ function createQuiz(words, { answerField, promptField, promptKey, normalize, mat
       return { outcome: "empty" };
     }
 
-    state.attempts += 1;
     const expected = words[index][answerField];
     if (matches(normalizedAnswer, expected)) {
+      state.attempts += 1;
       state.passed = true;
       return { outcome: "correct" };
     }
 
+    // 아깝다: 한 문제에 한 번, 틀린 횟수·시도 횟수에 넣지 않고 한 번 더 쓰게 한다
+    if (isClose && !closeUsed.has(index) && isClose(normalizedAnswer, expected)) {
+      closeUsed.add(index);
+      return { outcome: "close" };
+    }
+
+    state.attempts += 1;
     state.wrongAttempts += 1;
     const remaining = 3 - state.wrongAttempts;
     if (remaining === 0) {
@@ -192,7 +281,8 @@ function createMeaningQuiz(words) {
     promptField: "english",
     promptKey: "english",
     normalize: normalizeMeaning,
-    matches: isMeaningCorrect
+    matches: isMeaningCorrect,
+    isClose: isMeaningClose
   });
 }
 
@@ -227,7 +317,7 @@ function createReview(words, quizStates, quizFactory) {
   function submit(answer) {
     const question = roundQuiz.currentQuestion();
     const result = roundQuiz.submit(answer);
-    if (!result || result.outcome === "empty") {
+    if (!result || result.outcome === "empty" || result.outcome === "close") {
       return result;
     }
 
@@ -482,6 +572,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     createMeaningQuiz, createMeaningReview, createSpellingQuiz, createSpellingReview,
     createListeningQuiz, createListeningBatches, createListeningReview,
-    isMeaningCorrect, otherMeanings
+    isMeaningCorrect, otherMeanings, isMeaningClose
   };
 }
