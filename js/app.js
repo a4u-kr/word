@@ -1766,6 +1766,14 @@
   const importAppBox = document.querySelector("#import-app-box");
   const importCopyMessage = document.querySelector("#import-copy-message");
 
+  // 아이폰·아이패드의 Safari인지(아이패드 최신 iPadOS는 Mac처럼 보이므로 터치로 가린다, 크롬·파이어폭스·엣지 앱은 제외)
+  function isAppleSafari() {
+    const agent = window.navigator.userAgent || "";
+    const apple = /iPad|iPhone|iPod/.test(agent) ||
+      (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1);
+    return apple && !/CriOS|FxiOS|EdgiOS/.test(agent);
+  }
+
   // 홈 화면에 추가한 앱으로 열렸는지(iPad Safari: navigator.standalone, 그 밖: display-mode)
   function isHomeScreenApp() {
     if (window.navigator.standalone === true) return true;
@@ -1780,9 +1788,16 @@
     return final === 0 || final === 8 ? "로" : "으로";
   }
 
+  // QR은 테마와 상관없이 흰 바탕(#fff)·검은 점(#000)·흰 여백 4칸으로 그린다(2026-12-11 보완).
+  // 화면에 보일 크기에 맞춰 한 칸이 화면 점 정수 개가 되게 그려, 줄여 보이며 회색으로 뭉개지지 않게 한다.
+  let shownQr = null;
   function drawQr(qr) {
     const quiet = 4;
-    const scale = Math.max(2, Math.floor(640 / (qr.size + quiet * 2)));
+    const cells = qr.size + quiet * 2;
+    const ratio = window.devicePixelRatio || 1;
+    const box = document.querySelector(".share-qr-box");
+    const room = Math.min(box.clientWidth || 320, qr.version > 20 ? 960 : 420);
+    const scale = Math.max(1, Math.floor(room * ratio / cells));
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = (qr.size + quiet * 2) * scale;
     const context = canvas.getContext("2d");
@@ -1792,8 +1807,14 @@
     qr.modules.forEach((row, y) => row.forEach((dark, x) => {
       if (dark) context.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
     }));
+    shareQr.style.width = `${cells * scale / ratio}px`;
     return canvas.toDataURL("image/png");
   }
+
+  // 화면 폭이 바뀌면(가로·세로 돌리기) 다시 그린다
+  window.addEventListener("resize", () => {
+    if (shownQr && !shareView.hidden) shareQr.src = drawQr(shownQr);
+  });
 
   function showShare({ title, words }) {
     const { url, shareable } = ShareLink.buildUrl(window.location, { title, words });
@@ -1803,11 +1824,9 @@
       "지금은 이 컴퓨터의 파일로 열려 있어서 이 링크는 다른 기기에서 열리지 않아요. 인터넷 주소의 앱에서 만들어 주세요.";
     const qr = QRCode.create(url);
     const qrNote = document.querySelector("#share-qr-note");
+    shownQr = qr;
     if (qr) {
-      shareQr.src = drawQr(qr);
       shareQr.hidden = false;
-      // 촘촘한 QR은 화면 폭을 다 써서 크게 보여 준다
-      shareQr.classList.toggle("qr-dense", qr.version > 20);
       qrNote.textContent = qr.version > 30
         ? "QR이 촘촘해요. 화면을 크게 해서 비추거나 링크로 보내 주세요."
         : "휴대폰·아이패드 카메라로 비추면 열려요. 그림을 길게 누르면 저장할 수 있어요.";
@@ -1823,6 +1842,8 @@
       `mailto:?subject=${encodeURIComponent(`단어장: ${title}`)}&body=${encodeURIComponent(body)}`;
     shareMessage.textContent = "";
     showView(shareView);
+    // 상자 폭을 알 수 있게 화면을 연 뒤에 그린다
+    if (qr) shareQr.src = drawQr(qr);
     shareTitle.focus();
   }
 
@@ -1907,12 +1928,12 @@
     if (title !== checked.title) notes.push(`같은 이름의 단어장이 있어서 '${title}'(이)라는 이름으로 추가해요.`);
     importNotice.textContent = notes.join(" ");
     importNotice.hidden = !notes.length;
-    // 홈 화면 앱은 Safari와 저장소가 따로라, Safari로 열렸으면 홈 화면 앱에 옮겨 받는 방법을 알려 준다
+    // 홈 화면 앱은 브라우저(Safari 등)와 저장소가 따로라, 브라우저로 열렸으면 홈 화면 앱에 옮겨 받는 방법을 알려 준다
     const inBrowser = fromAddress && !isHomeScreenApp();
     importLink = inBrowser ? `${window.location.href.split("#")[0]}#${text.slice(text.indexOf(ShareLink.prefix))}` : "";
     importAppBox.hidden = !inBrowser;
     importCopyMessage.textContent = "";
-    const here = inBrowser ? "여기(Safari)에 추가하기" : "추가하기";
+    const here = inBrowser ? `여기(${isAppleSafari() ? "Safari" : "이 브라우저"})에 추가하기` : "추가하기";
     importConfirm.textContent = duplicate ? `그래도 ${here}` : here;
     document.querySelector("#import-words").replaceChildren(...checked.words.map(({ english, korean }) => {
       const item = document.createElement("li");

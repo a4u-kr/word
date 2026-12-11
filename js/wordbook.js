@@ -7,6 +7,8 @@ const Wordbook = (() => {
   const hangul = /\p{Script=Hangul}/u;
   const lineNumber = /^\d+[.)]\s+/;
   const spacedDash = /\s+[-–—]\s+/;
+  // 앞뒤에 빈칸이 있는 기호는 분명한 구분자라 앞에 한글이 있어도 먼저 쓴다(2026-12-11, "Would you like to + 동사? : 뜻")
+  const spacedSymbol = /\s+[:：=→]\s+/;
   const clean = value => value.trim().normalize("NFC").replace(/\s+/g, " ");
   const englishKey = value => value.toLowerCase();
   let sequence = 0;
@@ -36,7 +38,7 @@ const Wordbook = (() => {
       const trimmed = raw.trim().normalize("NFC");
       if (!trimmed) return [];
       const line = trimmed.replace(lineNumber, "");
-      let separator = /\t/.exec(line) ?? spacedDash.exec(line);
+      let separator = /\t/.exec(line) ?? spacedDash.exec(line) ?? spacedSymbol.exec(line);
       if (!separator) {
         const symbol = /[:：=→]/.exec(line);
         if (symbol && !hangul.test(line.slice(0, symbol.index))) separator = symbol;

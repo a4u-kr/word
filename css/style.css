@@ -12,7 +12,8 @@
 }
 
 :root {
-  color-scheme: light;
+  /* only light: 휴대폰 브라우저의 "웹 페이지 어둡게" 기능이 이 앱 색을 바꾸지 않게 한다(2026-12-11) */
+  color-scheme: only light;
 
   /* 색 */
   --color-bg: #fff7e6;
@@ -1557,24 +1558,28 @@ h2 {
   overflow-wrap: anywhere;
 }
 
+/* QR 상자와 그림: 테마·필터와 상관없이 순백 바탕, 투명도·혼합·필터 없음 */
 .share-qr-box {
   display: flex;
   justify-content: center;
   margin: var(--space-2) 0;
+  background: #ffffff;
+  color-scheme: only light;
+  forced-color-adjust: none;
+  filter: none;
+  opacity: 1;
 }
 
 #share-qr {
-  width: 100%;
-  max-width: 420px;
+  display: block;
+  max-width: 100%;
   height: auto;
   image-rendering: pixelated;
-  border: 2px solid var(--color-border);
-  border-radius: 12px;
   background: #ffffff;
-}
-
-#share-qr.qr-dense {
-  max-width: 100%;
+  filter: none;
+  opacity: 1;
+  mix-blend-mode: normal;
+  forced-color-adjust: none;
 }
 
 .share-note:not(:empty) {
