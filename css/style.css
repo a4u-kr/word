@@ -1633,3 +1633,135 @@ a.action-button {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* ---------- 시험 대비 (2026-12-12) ---------- */
+.exam-home {
+  border: 2px solid var(--color-primary);
+}
+
+.exam-home .summary-actions {
+  margin: 0;
+}
+
+.exam-home-title {
+  flex-basis: 100%;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+#exam-home-next {
+  flex-basis: 100%;
+}
+
+.exam-intro,
+.exam-hint {
+  color: var(--color-text-soft);
+}
+
+.exam-fieldset {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-card);
+  min-width: 0;
+}
+
+.exam-fieldset legend {
+  padding: 0 var(--space-1);
+  font-weight: 800;
+}
+
+.exam-books {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exam-books label,
+.exam-days label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+.exam-books input,
+.exam-days input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.exam-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.exam-ready {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-success-bg);
+  color: var(--color-text);
+  font-weight: 800;
+}
+
+.exam-tasks {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exam-task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-card);
+}
+
+.exam-task p {
+  margin: 0;
+}
+
+.exam-task-name {
+  flex: 1 1 12em;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.exam-task-when {
+  color: var(--color-text-soft);
+}
+
+.exam-task-next {
+  border-color: var(--color-primary);
+}
+
+.exam-task-done {
+  background: var(--color-readonly);
+}
+
+.exam-task-done .exam-task-when {
+  color: var(--color-text);
+}
+
+.exam-weak p {
+  overflow-wrap: anywhere;
+}
+
+.exam-plays {
+  font-size: 0.8125rem;
+  color: var(--color-text-soft);
+  white-space: nowrap;
+}

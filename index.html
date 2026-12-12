@@ -10,19 +10,20 @@
   <meta name="color-scheme" content="only light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233A2A1A'/%3E%3Cpath d='M12 18h8l5 22 7-22h0l7 22 5-22h8l-9 30h-8l-6-19-6 19h-8z' fill='%23FFB938'/%3E%3C/svg%3E">
   <title>WordStep</title>
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20261213">
-  <link rel="stylesheet" href="css/style.css?v=20261213">
-  <script defer src="js/words.js?v=20261213"></script>
-  <script defer src="js/wordbook.js?v=20261213"></script>
-  <script defer src="js/learners.js?v=20261213"></script>
-  <script defer src="js/progress.js?v=20261213"></script>
-  <script defer src="js/engine.js?v=20261213"></script>
-  <script defer src="js/restore.js?v=20261213"></script>
-  <script defer src="js/guardian.js?v=20261213"></script>
-  <script defer src="js/flashcard.js?v=20261213"></script>
-  <script defer src="js/qrcode.js?v=20261213"></script>
-  <script defer src="js/sharelink.js?v=20261213"></script>
-  <script defer src="js/app.js?v=20261213"></script>
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=20261214">
+  <link rel="stylesheet" href="css/style.css?v=20261214">
+  <script defer src="js/words.js?v=20261214"></script>
+  <script defer src="js/wordbook.js?v=20261214"></script>
+  <script defer src="js/learners.js?v=20261214"></script>
+  <script defer src="js/progress.js?v=20261214"></script>
+  <script defer src="js/engine.js?v=20261214"></script>
+  <script defer src="js/restore.js?v=20261214"></script>
+  <script defer src="js/guardian.js?v=20261214"></script>
+  <script defer src="js/flashcard.js?v=20261214"></script>
+  <script defer src="js/exam.js?v=20261214"></script>
+  <script defer src="js/qrcode.js?v=20261214"></script>
+  <script defer src="js/sharelink.js?v=20261214"></script>
+  <script defer src="js/app.js?v=20261214"></script>
 </head>
 <body>
   <header class="app-band">
@@ -44,6 +45,15 @@
         <button type="button" class="action-button btn-secondary" id="guardian-setup-start">비밀번호 설정</button>
       </div>
       <p id="home-message" role="status"></p>
+      <div id="exam-home" class="notice-card exam-home" hidden>
+        <p id="exam-home-title" class="exam-home-title"></p>
+        <p id="exam-home-next"></p>
+        <div class="summary-actions">
+          <button type="button" class="action-button" id="exam-home-go">지금 하기</button>
+          <button type="button" class="action-button btn-secondary" id="exam-home-plan">계획 보기</button>
+        </div>
+        <small id="exam-home-more" hidden></small>
+      </div>
       <fieldset id="learner-picker">
         <legend>학습자</legend>
         <div id="learner-options"></div>
@@ -195,6 +205,10 @@ cat 고양이</pre>
             <button type="button" class="action-button btn-secondary" id="start-flashcard" aria-describedby="flashcard-entry-note">🃏 카드로 익히기</button>
             <small id="flashcard-entry-note">쓰기 전에 가볍게 몸풀기</small>
           </span>
+          <span class="flashcard-entry">
+            <button type="button" class="action-button btn-secondary" id="start-exam" aria-describedby="exam-entry-note">📝 시험 대비</button>
+            <small id="exam-entry-note">시험이 곧이면 시험 대비부터</small>
+          </span>
           <button type="button" class="action-button btn-secondary" id="restart-study" hidden>처음부터 다시 하기</button>
           <button type="button" class="action-button btn-secondary" id="choose-wordbook">단어장 고르기</button>
         </div>
@@ -288,6 +302,80 @@ cat 고양이</pre>
         </div>
       </div>
     </section>
+    <section id="exam-setup-view" aria-labelledby="exam-setup-title" hidden>
+      <h1 id="exam-setup-title" tabindex="-1">📝 시험 대비</h1>
+      <p class="exam-intro">학원 시험처럼 소리를 듣고 영어와 뜻을 둘 다 써요. 시험 날짜에 맞춰 할 일을 알려 줄게요.</p>
+      <fieldset class="exam-fieldset">
+        <legend>시험 볼 단어장 (최대 3개)</legend>
+        <ul id="exam-books" class="exam-books"></ul>
+        <p id="exam-size" role="status"></p>
+      </fieldset>
+      <fieldset class="exam-fieldset">
+        <legend>시험이 언제예요?</legend>
+        <div class="exam-days">
+          <label><input type="radio" name="exam-day" value="0"> 오늘</label>
+          <label><input type="radio" name="exam-day" value="1" checked> 내일</label>
+          <label><input type="radio" name="exam-day" value="2"> 모레</label>
+        </div>
+      </fieldset>
+      <fieldset class="exam-fieldset" id="exam-sound">
+        <legend>소리 확인</legend>
+        <div class="summary-actions">
+          <button type="button" class="action-button btn-secondary" id="exam-sound-test">🔊 apple 들어 보기</button>
+          <button type="button" class="action-button btn-secondary" id="exam-sound-ok">잘 들려요</button>
+          <button type="button" class="action-button btn-secondary" id="exam-sound-bad">안 들려요</button>
+        </div>
+        <p id="exam-sound-note" role="status"></p>
+      </fieldset>
+      <small id="exam-guest-note" hidden>손님은 계획이 저장되지 않아요. 학습자를 고르면 저장돼요</small>
+      <p id="exam-setup-message" role="status"></p>
+      <div class="summary-actions">
+        <button type="button" class="action-button" id="exam-create">계획 만들기</button>
+        <button type="button" class="action-button btn-text" id="exam-setup-back">돌아가기</button>
+      </div>
+    </section>
+    <section id="exam-plan-view" aria-labelledby="exam-plan-title" hidden>
+      <h1 id="exam-plan-title" tabindex="-1">📝 시험 대비</h1>
+      <p id="exam-plan-meta" class="list-meta"></p>
+      <p id="exam-ready" class="exam-ready" hidden>🎉 준비 완료 ✓</p>
+      <p id="exam-plan-notice" class="notice-card" role="status" hidden></p>
+      <ol id="exam-tasks" class="exam-tasks" aria-label="할 일"></ol>
+      <p class="exam-hint">추천 시간은 도움말이에요. 언제든 해도 돼요.</p>
+      <div id="exam-weak" class="exam-weak">
+        <h2 class="list-heading">약한 단어</h2>
+        <p id="exam-weak-list"></p>
+      </div>
+      <small id="exam-plan-guest" hidden>손님은 계획이 저장되지 않아요</small>
+      <p id="exam-plan-message" role="status"></p>
+      <div class="summary-actions">
+        <button type="button" class="action-button btn-secondary" id="exam-plan-back">돌아가기</button>
+        <button type="button" class="action-button btn-text" id="exam-delete">계획 지우기</button>
+      </div>
+      <div id="exam-delete-confirmation" hidden>
+        <p>이 시험 대비 계획을 지울까요? 단어장과 학습 기록은 그대로예요.</p>
+        <div class="summary-actions">
+          <button type="button" class="action-button" id="exam-delete-yes">지우기</button>
+          <button type="button" class="action-button btn-text" id="exam-delete-no">취소</button>
+        </div>
+      </div>
+    </section>
+    <section id="exam-result-view" aria-labelledby="exam-result-title" hidden>
+      <h1 id="exam-result-title" tabindex="-1">연습 결과</h1>
+      <p id="exam-result-celebrate" class="exam-ready" hidden></p>
+      <dl class="quiz-summary stat-cards">
+        <div class="stat-first"><dt>한 번에 맞힘</dt><dd id="exam-result-passed"></dd></div>
+        <div class="stat-later"><dt>철자 틀림</dt><dd id="exam-result-spelling"></dd></div>
+        <div class="stat-revealed"><dt>뜻 틀림</dt><dd id="exam-result-meaning"></dd></div>
+      </dl>
+      <p id="exam-result-text" role="status"></p>
+      <p id="exam-result-next"></p>
+      <div class="summary-actions">
+        <button type="button" class="action-button" id="exam-result-review" hidden>틀린 단어 복습하기</button>
+        <button type="button" class="action-button" id="exam-result-go" hidden>다음 할 일 바로 하기</button>
+        <button type="button" class="action-button btn-secondary" id="exam-result-plan">계획 보기</button>
+        <button type="button" class="action-button btn-text" id="exam-result-home">홈으로</button>
+      </div>
+    </section>
     <section id="listening-view" aria-labelledby="listening-title" hidden>
       <h1 id="listening-title" tabindex="-1">듣기 시험</h1>
       <div class="listening-top">
@@ -309,6 +397,7 @@ cat 고양이</pre>
           <button type="button" class="action-button" id="grade-listening">채점하기</button>
           <button type="button" class="action-button" id="next-listening-batch" hidden>다음 묶음 시작</button>
           <button type="button" class="action-button" id="next-listening-round" hidden>다음 라운드 시작</button>
+          <button type="button" class="action-button" id="exam-check-result" hidden>결과 보기</button>
         </div>
       </form>
     </section>

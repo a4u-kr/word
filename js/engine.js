@@ -572,6 +572,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     createMeaningQuiz, createMeaningReview, createSpellingQuiz, createSpellingReview,
     createListeningQuiz, createListeningBatches, createListeningReview,
-    isMeaningCorrect, otherMeanings, isMeaningClose
+    isMeaningCorrect, otherMeanings, isMeaningClose, normalizeSpelling
   };
 }

@@ -45,6 +45,7 @@
   const gradeListeningButton = document.querySelector("#grade-listening");
   const nextListeningRoundButton = document.querySelector("#next-listening-round");
   const nextListeningBatchButton = document.querySelector("#next-listening-batch");
+  const examCheckResultButton = document.querySelector("#exam-check-result");
   const listeningRoundEnd = document.querySelector("#listening-round-end");
   const learningResultButton = document.querySelector("#learning-result");
   const reviewLearningResultButton = document.querySelector("#review-learning-result");
@@ -53,8 +54,11 @@
   const flashcardView = document.querySelector("#flashcard-view");
   const shareView = document.querySelector("#share-view");
   const importView = document.querySelector("#import-view");
+  const examSetupView = document.querySelector("#exam-setup-view");
+  const examPlanView = document.querySelector("#exam-plan-view");
+  const examResultView = document.querySelector("#exam-result-view");
   const views = [homeView, guardianView, editorView, listView, quizView, listeningView, summaryView, reviewSummaryView, completionView, flashcardView,
-    shareView, importView];
+    shareView, importView, examSetupView, examPlanView, examResultView];
   const guardianButton = document.querySelector("#guardian-button");
   const guardianMessage = document.querySelector("#guardian-message");
   const guardianPanels = {
@@ -187,7 +191,7 @@
   }
   renderSpeedToggles();
 
-  function speakWord(english) {
+  function speakWord(english, onError) {
     const utterance = new SpeechSynthesisUtterance(english);
     utterance.lang = "en-US";
     utterance.rate = SPEECH_RATES[speechSpeed];
@@ -199,10 +203,13 @@
         currentUtterance = null;
       }
     });
-    utterance.addEventListener("error", () => {
+    utterance.addEventListener("error", event => {
       if (currentUtterance === utterance) {
         currentUtterance = null;
         status.textContent = "발음을 재생할 수 없습니다. 다시 눌러 주세요.";
+        if (onError) onError();
+      } else if (onError && event && event.error !== "interrupted" && event.error !== "canceled") {
+        onError();
       }
     });
 
@@ -386,6 +393,7 @@
           }
           if (commitLearners(Learners.removeLearner(learnerData, id))) {
             changeStoredProgress(data => Progress.removeLearnerRecords(data, id));
+            removeLearnerExams(id);
             renderLearners();
             learnerOptions.querySelector(":checked").focus();
           }
@@ -502,6 +510,7 @@
     cards.replaceChildren(renderBookCard(exampleBook, undefined, completedStageCount(progressData, exampleBook)),
       ...wordbooks.map(book => renderBookCard(book, names.get(Wordbook.effectiveLearnerId(book, learnerIds)),
         completedStageCount(progressData, book))));
+    renderExamHome();
   }
 
   showAllBooks.checked = false;
@@ -806,6 +815,8 @@
   }
 
   function savesProgress() {
+    // 시험 대비는 진행 기록이 아니라 시험 대비 기록에 남긴다(점검은 중간 저장 없음)
+    if (examRun) return examRun.learnerId !== null && !examRun.check && !examRun.review;
     return runRecord.learnerId !== null;
   }
 
@@ -819,6 +830,10 @@
       currentSaveStopped = true;
       stageWarning = "이 단계는 기록이 길어져 이후 진행은 저장되지 않아요";
       updateProgressWarning();
+      return;
+    }
+    if (examRun) {
+      saveExamCurrent(currentLog);
       return;
     }
     runRecord = Progress.withCurrent(runRecord, mode, currentLog);
@@ -925,6 +940,7 @@
     if (info.complete) resumeNotice.textContent = "전체 학습을 마쳤어요";
     renderStageTrack(resumeRecord ? resumeRecord.completedStages : []);
     resumeNotice.hidden = !resumeNotice.textContent;
+    updateExamEntry();
   }
 
   function focusListAction() {
@@ -1176,6 +1192,7 @@
     gradeListeningButton.hidden = false;
     nextListeningRoundButton.hidden = true;
     nextListeningBatchButton.hidden = true;
+    examCheckResultButton.hidden = true;
     listeningRoundEnd.hidden = true;
     listeningRoundEnd.textContent = "";
     const { number: batch, total, start, end } = listeningQuiz.batchInfo();
@@ -1203,6 +1220,7 @@
     if (rowStates) {
       listeningFields.forEach((fields, index) => applyListeningRow(fields, rowStates[index]));
     }
+    if (examRun) decorateExamBatch(title);
 
     updateListeningProgress();
     title.focus();
@@ -1215,6 +1233,9 @@
     const prefix = listeningQuiz.batchInfo().total > 1 ? "이번 묶음 " : "";
     listeningProgress.textContent = `${prefix}${passed}개 통과, ${open}개 다시 풀기`;
     setBar(listeningProgressFill, questions.length - open, questions.length);
+    if (examRun && examRun.check) {
+      listeningProgress.textContent = open ? "다 쓰고 아래 '다 썼어요, 채점하기'를 눌러요" : `${prefix}${passed}개 통과, ${questions.length - passed}개 틀림`;
+    }
   }
 
   listeningForm.addEventListener("submit", event => event.preventDefault());
@@ -1279,6 +1300,7 @@
           : `남은 기회 ${result.remaining}번`;
       }
     });
+    if (examRun && examRun.check) markCheckRows(results);
     if (!Restore.changedState(results)) {
       currentLog?.pop();
       return;
@@ -1299,6 +1321,11 @@
         nextListeningRoundButton
       );
     } else if (listeningQuiz.isDone()) {
+      // 학원식 점검은 마지막 화면의 채점 표시(정답)를 먼저 보여 주고 결과로 간다
+      if (examRun && examRun.check) {
+        showListeningTransition("채점이 끝났어요. 틀린 줄의 정답을 확인해요", examCheckResultButton);
+        return true;
+      }
       finishListening();
       return true;
     }
@@ -1316,6 +1343,10 @@
   function finishListening() {
     listeningRows.replaceChildren();
     listeningFields = [];
+    if (examRun) {
+      finishExamListening();
+      return;
+    }
     if (mode === "listeningReview") {
       completeLearningStage();
       reviewLearningResultButton.hidden = !showNextTrackButtons(true);
@@ -1499,6 +1530,7 @@
     listeningProgress.textContent = "";
     nextListeningBatchButton.hidden = true;
     nextListeningRoundButton.hidden = true;
+    examCheckResultButton.hidden = true;
     gradeListeningButton.hidden = false;
     currentUtterance = null;
     if (supportsSpeech) {
@@ -1506,6 +1538,14 @@
       status.textContent = "";
     }
     status.hidden = false;
+    if (examRun) {
+      const planId = examRun.planId;
+      examRun = null;
+      gradeListeningButton.textContent = "채점하기";
+      if (target === "home") showHome();
+      else showExamPlan(planId);
+      return;
+    }
     if (target === "home") {
       showHome();
     } else {
@@ -1519,9 +1559,12 @@
       exitOpener = opener;
       opener.after(exitConfirmation);
       opener.setAttribute("aria-expanded", "true");
-      document.querySelector("#exit-message").textContent = runRecord.learnerId === null
-        ? "학습을 그만할까요? 지금까지의 진행은 저장되지 않아요"
-        : "학습을 그만할까요? 하던 곳부터 이어서 할 수 있어요";
+      document.querySelector("#exit-message").textContent = examRun
+        ? examExitMessage()
+        : runRecord.learnerId === null
+          ? "학습을 그만할까요? 지금까지의 진행은 저장되지 않아요"
+          : "학습을 그만할까요? 하던 곳부터 이어서 할 수 있어요";
+      document.querySelector("#exit-to-list").textContent = examRun ? "계획으로" : "단어 목록으로";
       exitConfirmation.hidden = false;
       continueButton.focus();
     });
@@ -1741,6 +1784,597 @@
     flashcardCard.focus();
   });
   // ---------- 카드로 익히기 끝 ----------
+
+  // ---------- 시험 대비 (2026-12-12) ----------
+  // 계획·약한 단어 계산은 js/exam.js. 연습·점검은 듣기 시험 화면·채점을 그대로 쓰고, 기록은 wordstep.exam.v1에만 남긴다
+  // (진행 기록 wordstep.progress.v1은 건드리지 않는다). 손님 계획은 이번 실행 동안 메모리에만 둔다.
+  // 보호자 잠금 중에도 쓸 수 있다(학습 활동, 자기 계획 지우기 포함).
+  const examGuestPlans = new Map();
+  const examBooksList = document.querySelector("#exam-books");
+  const examSize = document.querySelector("#exam-size");
+  const examSetupMessage = document.querySelector("#exam-setup-message");
+  const examSoundNote = document.querySelector("#exam-sound-note");
+  const examPlanNotice = document.querySelector("#exam-plan-notice");
+  const examTasks = document.querySelector("#exam-tasks");
+  const examWeakList = document.querySelector("#exam-weak-list");
+  const examPlanMessage = document.querySelector("#exam-plan-message");
+  const examDeleteConfirmation = document.querySelector("#exam-delete-confirmation");
+  const examResultTitle = document.querySelector("#exam-result-title");
+  let examRun = null;          // 지금 푸는 할 일 { planId, taskId, learnerId, check, review, words, label, plays }
+  let examReturn = "list";     // 계획·시작 화면의 "돌아가기"가 갈 곳
+  let examSetupConflict = "";  // 겹치는 계획을 지우기 전에 한 번 알려 준다
+  let examShownPlanId = null;
+  let examHomePlanId = null;
+  let examLastResult = null;   // 방금 끝낸 연습(바로 복습용)
+
+  const examToday = () => Exam.dayString(new Date());
+  const examLearner = () => learnerData.currentId;
+  const examWeakNames = { spelling: "철자", meaning: "뜻", both: "둘 다" };
+
+  function examWithFingerprint(book) {
+    return { id: book.id, title: book.title, words: book.words, fingerprint: Progress.fingerprint(book.words) };
+  }
+
+  function examFindBook(id) {
+    const book = id === exampleBook.id ? exampleBook : books.find(item => item.id === id);
+    return book ? examWithFingerprint(book) : null;
+  }
+
+  // 이 학습자가 고를 수 있는 단어장(예시 포함, 다른 학습자 전용은 빼되 지금 연 단어장은 넣는다)
+  function examAvailableBooks(currentId) {
+    const learnerIds = new Set(learnerData.learners.map(({ id }) => id));
+    const { wordbooks } = Wordbook.visibleWordbooks(books, learnerData.currentId, learnerIds, false);
+    const list = [exampleBook].concat(wordbooks);
+    if (currentId && !list.some(book => book.id === currentId)) {
+      const extra = books.find(book => book.id === currentId);
+      if (extra) list.push(extra);
+    }
+    return list;
+  }
+
+  function guestExamData() {
+    const plans = {};
+    examGuestPlans.forEach((plan, id) => { plans[id] = plan; });
+    return { version: 1, plans };
+  }
+
+  function loadExamData() {
+    return examLearner() === null ? { status: "ok", data: guestExamData() } : Exam.loadExams(storage);
+  }
+
+  // 계획 하나를 저장한다(손님은 메모리). 실패하면 false
+  function storeExamPlan(plan) {
+    if (plan.learnerId === null) {
+      examGuestPlans.set(plan.id, plan);
+      return true;
+    }
+    const loaded = Exam.loadExams(storage);
+    if (loaded.status === "unavailable") return false;
+    return Exam.saveExams(storage, Exam.putPlan(loaded.data, plan));
+  }
+
+  // keep(plan)이 false인 이 학습자의 계획을 지운다
+  function dropExamPlans(learnerId, keep) {
+    if (learnerId === null) {
+      examGuestPlans.forEach((plan, id) => { if (!keep(plan)) examGuestPlans.delete(id); });
+      return true;
+    }
+    const loaded = Exam.loadExams(storage);
+    if (loaded.status === "unavailable") return false;
+    const kept = Exam.removePlans(loaded.data, plan => plan.learnerId !== learnerId || keep(plan));
+    if (Object.keys(kept.plans).length === Object.keys(loaded.data.plans).length) return true;
+    return Exam.saveExams(storage, kept);
+  }
+
+  // 겹친 계획 지우기와 새 계획 저장을 한 번에 한다(저장에 실패하면 예전 계획도 그대로)
+  function replaceExamPlans(learnerId, dropIds, plan) {
+    if (learnerId === null) {
+      dropIds.forEach(id => examGuestPlans.delete(id));
+      examGuestPlans.set(plan.id, plan);
+      return true;
+    }
+    const loaded = Exam.loadExams(storage);
+    if (loaded.status === "unavailable") return false;
+    const kept = Exam.removePlans(loaded.data, item => dropIds.indexOf(item.id) === -1);
+    return Exam.saveExams(storage, Exam.putPlan(kept, plan));
+  }
+
+  function removeLearnerExams(learnerId) {
+    dropExamPlans(learnerId, () => false);
+  }
+
+  // 계획을 열 때마다 단어장 변화를 반영한다(계획은 유지, 단어장이 모두 지워졌으면 계획도 지움)
+  function openExamPlan(planId) {
+    const plan = loadExamData().data.plans[planId];
+    if (!plan) return { plan: null, notices: [] };
+    const synced = Exam.syncPlan(plan, examFindBook);
+    if (synced.removed) {
+      dropExamPlans(plan.learnerId, item => item.id !== planId);
+      return { plan: null, notices: synced.notices };
+    }
+    const saveFailed = synced.plan !== plan && !storeExamPlan(synced.plan);
+    return { plan: synced.plan, words: synced.words, notices: synced.notices, saveFailed };
+  }
+
+  function examDayName(plan) {
+    const gap = Exam.daysBetween(examToday(), plan.examDate);
+    if (gap < 0) return "지났어요";
+    return gap === 0 ? "오늘" : gap === 1 ? "내일" : gap === 2 ? "모레" : `${gap}일 뒤`;
+  }
+
+  function examNextText(plan) {
+    if (Exam.planStatus(plan, examToday()) === "over") return "시험 끝! 수고했어요";
+    if (plan.ready) return "🎉 준비 완료 ✓ 시험 잘 봐요!";
+    const task = Exam.nextTask(plan);
+    if (!task) return "할 일을 모두 끝냈어요";
+    return `다음 할 일: ${Exam.taskLabel(task)}(${Exam.taskKeys(plan, task).length}개) · 추천: ${Exam.dueText(plan, task, examToday())}`;
+  }
+
+  function examMinutesText(count) {
+    const [low, high] = Exam.estimateMinutes(count);
+    if (high <= 1) return "약 1분";
+    return low === high ? `약 ${low}분` : `약 ${low}~${high}분`;
+  }
+
+  // 홈 맨 위 "다음 할 일"(가장 가까운 시험 하나). 시험 이틀 뒤 계획은 여기서 정리한다.
+  function renderExamHome() {
+    const box = document.querySelector("#exam-home");
+    const today = examToday();
+    const learnerId = examLearner();
+    const data = loadExamData().data;
+    const expired = Object.keys(data.plans).some(id =>
+      data.plans[id].learnerId === learnerId && Exam.planStatus(data.plans[id], today) === "expired");
+    if (expired) dropExamPlans(learnerId, plan => Exam.planStatus(plan, today) !== "expired");
+    const plans = Exam.plansFor(data, learnerId, today);
+    box.hidden = !plans.length;
+    examHomePlanId = plans.length ? plans[0].id : null;
+    if (!plans.length) return;
+    const plan = plans[0];
+    document.querySelector("#exam-home-title").textContent = `📝 시험 대비 · ${Exam.title(plan)} (시험: ${examDayName(plan)})`;
+    document.querySelector("#exam-home-next").textContent = examNextText(plan);
+    document.querySelector("#exam-home-go").hidden = plan.ready || !Exam.nextTask(plan) || Exam.planStatus(plan, today) === "over";
+    const more = document.querySelector("#exam-home-more");
+    more.hidden = plans.length < 2;
+    more.textContent = plans.length > 1 ? `다른 시험 대비 ${plans.length - 1}개는 그 단어장에서 열 수 있어요` : "";
+  }
+
+  document.querySelector("#exam-home-go").addEventListener("click", () => {
+    const plan = examHomePlanId && loadExamData().data.plans[examHomePlanId];
+    const task = plan && Exam.nextTask(plan);
+    examReturn = "home";
+    if (task) startExamTask(plan.id, task.id);
+  });
+  document.querySelector("#exam-home-plan").addEventListener("click", () => {
+    examReturn = "home";
+    if (examHomePlanId) showExamPlan(examHomePlanId);
+  });
+
+  // 단어 목록 화면의 "📝 시험 대비" 버튼 글자
+  function updateExamEntry() {
+    if (!bookContext) return;
+    const plan = Exam.planForBook(loadExamData().data, bookContext.learnerId, bookContext.wordbookId, examToday());
+    document.querySelector("#start-exam").textContent = plan ? `📝 시험 대비 이어서 (시험: ${examDayName(plan)})` : "📝 시험 대비";
+  }
+
+  document.querySelector("#start-exam").addEventListener("click", () => {
+    const plan = Exam.planForBook(loadExamData().data, examLearner(), bookContext.wordbookId, examToday());
+    examReturn = "list";
+    if (plan) showExamPlan(plan.id);
+    else showExamSetup(bookContext.wordbookId);
+  });
+
+  function examBack() {
+    const book = examReturn === "list" && bookContext ? examFindBook(bookContext.wordbookId) : null;
+    if (book) {
+      // 연습한 단어가 아니라 그 단어장 단어로 목록·기록을 다시 연다
+      chooseBook(book);
+      focusListAction();
+      return;
+    }
+    showHome();
+  }
+
+  // ----- 시작: 단어장 고르기(최대 3개)·날짜·소리 확인 -----
+  function showExamSetup(bookId) {
+    examSetupConflict = "";
+    examBooksList.replaceChildren(...examAvailableBooks(bookId).map(book => {
+      const item = document.createElement("li");
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = book.id;
+      box.checked = book.id === bookId;
+      label.append(box, ` ${book.title} (${book.words.length}개)`);
+      item.append(label);
+      return item;
+    }));
+    document.querySelector("#exam-guest-note").hidden = examLearner() !== null;
+    examSetupMessage.textContent = "";
+    for (const id of ["#exam-sound-test", "#exam-sound-ok", "#exam-sound-bad"]) document.querySelector(id).hidden = !supportsSpeech;
+    examSoundNote.textContent = supportsSpeech
+      ? "소리가 잘 들리는지 먼저 확인해요"
+      : "이 기기는 소리를 낼 수 없어요. 시험 대비는 소리를 듣고 쓰는 연습이라 소리가 나는 기기에서 해 주세요";
+    updateExamSize();
+    showView(examSetupView);
+    document.querySelector("#exam-setup-title").focus();
+  }
+
+  function examChosenBooks() {
+    return [...examBooksList.querySelectorAll("input:checked")].map(box => examFindBook(box.value)).filter(Boolean);
+  }
+
+  function updateExamSize() {
+    const chosen = examChosenBooks();
+    for (const box of examBooksList.querySelectorAll("input")) box.disabled = !box.checked && chosen.length >= Exam.MAX_BOOKS;
+    examSetupConflict = "";
+    if (!chosen.length) {
+      examSize.textContent = "시험 볼 단어장을 골라 주세요";
+      return;
+    }
+    const { words, merged } = Exam.mergeBooks(chosen);
+    let text = `합친 단어 ${words.length}개 · 연습 한 바퀴 ${examMinutesText(words.length)}`;
+    if (words.length > Exam.BIG) text += `(${Exam.PRACTICE_CHUNK}개씩 나눠서 해요)`;
+    if (merged.length) text += ` · 겹친 단어 ${merged.length}개는 한 번만 나와요`;
+    examSize.textContent = text;
+  }
+  examBooksList.addEventListener("change", updateExamSize);
+
+  document.querySelector("#exam-sound-test").addEventListener("click", () => {
+    speakWord("apple");
+    examSoundNote.textContent = "'apple'이 들렸나요?";
+  });
+  document.querySelector("#exam-sound-ok").addEventListener("click", () => {
+    examSoundNote.textContent = "좋아요! 이제 계획을 만들어요";
+  });
+  document.querySelector("#exam-sound-bad").addEventListener("click", () => {
+    examSoundNote.textContent = "① 볼륨 버튼으로 소리를 키우고 ② 무음 모드를 꺼 주세요(iPad 제어 센터의 🔔 또는 옆 스위치) " +
+      "③ 이어폰이 연결돼 있는지 확인해요. 그다음 'apple 들어 보기'를 다시 눌러 주세요";
+  });
+
+  document.querySelector("#exam-create").addEventListener("click", () => {
+    const chosen = examChosenBooks();
+    if (!chosen.length) {
+      examSetupMessage.textContent = "시험 볼 단어장을 골라 주세요";
+      return;
+    }
+    if (!Exam.mergeBooks(chosen).words.length) {
+      examSetupMessage.textContent = "고른 단어장에 단어가 없어요";
+      return;
+    }
+    const learnerId = examLearner();
+    const ids = chosen.map(book => book.id);
+    const clashing = Exam.plansFor(loadExamData().data, learnerId, examToday())
+      .filter(plan => plan.books.some(book => ids.indexOf(book.id) !== -1));
+    const clashKey = clashing.map(plan => plan.id).join(",");
+    if (clashing.length && examSetupConflict !== clashKey) {
+      examSetupConflict = clashKey;
+      const names = clashing.map(plan => `'${Exam.title(plan)}'`).join(", ");
+      examSetupMessage.textContent = `${names} 시험 대비 계획이 이미 있어요. ` +
+        `'계획 만들기'를 한 번 더 누르면 ${clashing.length > 1 ? "그 계획들을" : "그 계획을"} 지우고 새로 만들어요`;
+      return;
+    }
+    const day = document.querySelector('input[name="exam-day"]:checked');
+    const plan = Exam.createPlan({ learnerId, books: chosen, choice: Number(day ? day.value : 1) });
+    if (!replaceExamPlans(learnerId, clashing.map(item => item.id), plan)) {
+      examSetupMessage.textContent = "이 브라우저에서는 계획을 저장할 수 없어요";
+      return;
+    }
+    showExamPlan(plan.id);
+  });
+  document.querySelector("#exam-setup-back").addEventListener("click", examBack);
+
+  // ----- 계획 화면 -----
+  function examResultText(result) {
+    if (!result) return "✓ 끝";
+    if (result.skipped) return "✓ 건너뜀(단어 없음)";
+    return `✓ 한 번에 ${result.passed}/${result.total}`;
+  }
+
+  function showExamPlan(planId) {
+    const opened = openExamPlan(planId);
+    examPlanMessage.textContent = opened.saveFailed ? "이 브라우저에서는 계획을 저장할 수 없어요" : "";
+    examDeleteConfirmation.hidden = true;
+    if (!opened.plan) {
+      showHome();
+      homeMessage.textContent = opened.notices.join(" ") || "시험 대비 계획이 없어요";
+      return;
+    }
+    const plan = opened.plan;
+    const today = examToday();
+    examShownPlanId = plan.id;
+    const [, month, date] = plan.examDate.split("-").map(Number);
+    document.querySelector("#exam-plan-title").textContent = `📝 ${Exam.title(plan)}`;
+    document.querySelector("#exam-plan-meta").textContent =
+      `시험: ${examDayName(plan)}(${month}/${date}) · 단어 ${plan.keys.length}개 · 단어장 ${plan.books.length}개`;
+    const ready = document.querySelector("#exam-ready");
+    ready.hidden = !plan.ready;
+    ready.textContent = "🎉 준비 완료 ✓ 시험 잘 봐요!";
+    const notices = opened.notices.slice();
+    if (Exam.planStatus(plan, today) === "over") notices.unshift("시험 끝! 수고했어요");
+    const current = plan.books.map(book => examFindBook(book.id)).filter(Boolean);
+    const { merged } = Exam.mergeBooks(current);
+    if (merged.length) notices.push(`겹친 단어 ${merged.length}개를 하나로 합쳤어요: ${merged.join(", ")}`);
+    examPlanNotice.textContent = notices.join(" · ");
+    examPlanNotice.hidden = !notices.length;
+
+    const next = Exam.nextTask(plan);
+    examTasks.replaceChildren(...plan.tasks.map((task, index) => {
+      const item = document.createElement("li");
+      item.className = `exam-task${task.done ? " exam-task-done" : ""}${task === next ? " exam-task-next" : ""}`;
+      const name = document.createElement("p");
+      name.className = "exam-task-name";
+      const count = Exam.taskKeys(plan, task).length;
+      name.textContent = `${index + 1}. ${Exam.taskLabel(task)}${task.done ? "" : ` · ${count}개`}`;
+      const when = document.createElement("p");
+      when.className = "exam-task-when";
+      when.textContent = task.done ? examResultText(task.result) : `추천: ${Exam.dueText(plan, task, today)}`;
+      item.append(name, when);
+      if (!task.done) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = task === next ? "action-button" : "action-button btn-secondary";
+        button.dataset.task = task.id;
+        button.textContent = task === next ? "지금 하기" : "하기";
+        button.setAttribute("aria-label", `${Exam.taskLabel(task)} ${button.textContent}`);
+        item.append(button);
+      }
+      return item;
+    }));
+
+    const byKey = new Map((opened.words || []).map(word => [word.id, word]));
+    const weak = plan.keys.filter(id => Object.prototype.hasOwnProperty.call(plan.weak, id));
+    examWeakList.textContent = weak.length
+      ? `${weak.length}개: ${weak.map(id => `${byKey.has(id) ? byKey.get(id).english : id}(${examWeakNames[plan.weak[id]]})`).join(" · ")}`
+      : "약한 단어가 없어요";
+    document.querySelector("#exam-plan-guest").hidden = plan.learnerId !== null;
+    showView(examPlanView);
+    document.querySelector("#exam-plan-title").focus();
+  }
+
+  examTasks.addEventListener("click", event => {
+    const button = event.target.closest("button[data-task]");
+    if (button) startExamTask(examShownPlanId, button.dataset.task);
+  });
+  document.querySelector("#exam-plan-back").addEventListener("click", examBack);
+  document.querySelector("#exam-delete").addEventListener("click", () => {
+    examDeleteConfirmation.hidden = false;
+    document.querySelector("#exam-delete-yes").focus();
+  });
+  document.querySelector("#exam-delete-no").addEventListener("click", () => {
+    examDeleteConfirmation.hidden = true;
+    document.querySelector("#exam-delete").focus();
+  });
+  document.querySelector("#exam-delete-yes").addEventListener("click", () => {
+    const planId = examShownPlanId;
+    if (!dropExamPlans(examLearner(), plan => plan.id !== planId)) {
+      examPlanMessage.textContent = "이 브라우저에서는 계획을 지울 수 없어요";
+      return;
+    }
+    examBack();
+  });
+
+  // ----- 연습·점검 시작(듣기 시험 화면 재사용) -----
+  function startExamTask(planId, taskId) {
+    const opened = openExamPlan(planId);
+    const plan = opened.plan;
+    if (!plan) {
+      showExamPlan(planId);
+      return;
+    }
+    const task = plan.tasks.find(item => item.id === taskId);
+    if (!task || task.done) {
+      showExamPlan(planId);
+      return;
+    }
+    const words = Exam.taskWords(plan, task, opened.words);
+    if (!words.length) {
+      const saved = storeExamPlan(Exam.skipTask(plan, taskId));
+      showExamPlan(planId);
+      examPlanMessage.textContent = !saved ? "이 브라우저에서는 계획을 저장할 수 없어요"
+        : task.kind === "weak" ? "약한 단어가 없어요! 이 할 일은 건너뛰었어요" : "이 할 일에 남은 단어가 없어 건너뛰었어요";
+      return;
+    }
+    // 학습을 시작하면 보호자 잠금을 다시 건다
+    guardianUnlocked = false;
+    updateGuardianUI();
+    selectedWords = words;
+    runRecord = null;
+    currentLog = null;
+    currentSaveStopped = false;
+    stageWarning = "";
+    progressFailed = false;
+    examRun = { planId, taskId, learnerId: plan.learnerId, check: Exam.isCheckTask(task), review: false, words,
+      label: Exam.taskLabel(task), plays: new Map() };
+    mode = "listening";
+    if (examRun.check) {
+      useListeningEngine(Exam.createCheck(words));
+      gradeListeningButton.textContent = "다 썼어요, 채점하기";
+      enterListening();
+      return;
+    }
+    gradeListeningButton.textContent = "채점하기";
+    const factory = () => Exam.createPractice(words);
+    const methods = Progress.recordedMethods.listening;
+    if (savesProgress()) {
+      const current = plan.current;
+      if (current && current.taskId === taskId && current.stage === "listening") {
+        const restored = Progress.replay(factory, current.log, methods);
+        const rowStates = restored.ok ? listeningRowStates(restored.engine) : null;
+        if (rowStates) {
+          useListeningEngine(restored.engine);
+          currentLog = restored.log;
+          enterListening(rowStates);
+          settleListening();
+          return;
+        }
+        stageWarning = "중간 진행을 복원할 수 없어 처음부터 시작해요";
+        storeExamPlan(Object.assign({}, plan, { current: null }));
+      }
+      currentLog = [];
+      useListeningEngine(Progress.record(factory(), methods, currentLog));
+    } else {
+      useListeningEngine(factory());
+    }
+    enterListening();
+  }
+
+  // 연습 중간 기록(듣기 이어하기와 같은 방식, 같은 상한)
+  function saveExamCurrent(log) {
+    const plan = loadExamData().data.plans[examRun.planId];
+    if (!plan) return;
+    const next = Object.assign({}, plan, {
+      current: { taskId: examRun.taskId, stage: "listening", log }, updatedAt: new Date().toISOString()
+    });
+    if (!storeExamPlan(next)) warnProgress();
+  }
+
+  // 듣기 화면 위에 시험 대비 이름을 쓰고, 점검이면 줄별 확인을 숨기고 다시 듣기를 1번으로 제한한다
+  function decorateExamBatch(title) {
+    title.textContent = examRun.review
+      ? `📝 ${examRun.label} · 복습 ${listeningReview.round()}라운드`
+      : `📝 ${examRun.label}`;
+    if (!examRun.check) return;
+    const batch = listeningQuiz.batchInfo().number;
+    listeningFields.forEach((fields, index) => {
+      fields.check.hidden = true;
+      const number = index + 1;
+      const key = `${batch}-${number}`;
+      const old = fields.row.querySelector(".listening-play");
+      const play = old.cloneNode(true);
+      old.replaceWith(play);
+      const left = document.createElement("small");
+      left.className = "exam-plays";
+      play.after(left);
+      const run = examRun;
+      const remaining = () => 2 - (run.plays.get(key) || 0);
+      const paint = () => {
+        const count = remaining();
+        left.textContent = count === 2 ? "" : count === 1 ? "다시 1번" : "듣기 끝";
+        play.disabled = !supportsSpeech || count <= 0;
+        play.setAttribute("aria-label", `${number}번 단어 발음 듣기, 남은 횟수 ${count}번`);
+      };
+      play.addEventListener("click", () => {
+        if (remaining() <= 0) return;
+        run.plays.set(key, (run.plays.get(key) || 0) + 1);
+        paint();
+        // 재생 오류면 횟수를 돌려준다
+        speakWord(listeningQuiz.pronunciation(number), () => {
+          run.plays.set(key, Math.max(0, (run.plays.get(key) || 1) - 1));
+          paint();
+        });
+      });
+      paint();
+    });
+  }
+
+  // 점검 채점 뒤 줄 안내(아깝다는 틀림으로 셈)
+  function markCheckRows(results) {
+    results.forEach((result, index) => {
+      const fields = listeningFields[index];
+      if (!fields || !result || result.outcome === "settled") return;
+      fields.message.textContent = result.outcome === "passed"
+        ? "✓ 통과"
+        : result.close ? "아깝다 · 시험에서는 틀릴 수 있어 틀림으로 셌어요" : "✕ 틀림 · 정답을 확인해요";
+    });
+  }
+
+  function examExitMessage() {
+    if (examRun.check) return "점검을 그만할까요? 점검은 다음에 처음부터 다시 해요";
+    if (examRun.review) return "복습을 그만할까요? 연습 결과는 이미 저장됐어요";
+    return examRun.learnerId === null
+      ? "연습을 그만할까요? 손님은 진행이 저장되지 않아요"
+      : "연습을 그만할까요? 하던 곳부터 이어서 할 수 있어요";
+  }
+
+  // ----- 끝났을 때 -----
+  function finishExamListening() {
+    const run = examRun;
+    examRun = null;
+    currentLog = null;
+    stageWarning = "";
+    gradeListeningButton.textContent = "채점하기";
+    const stored = loadExamData().data.plans[run.planId] || null;
+    if (run.review) {
+      examLastResult = null;
+      showExamResult(stored, null, { review: true, label: run.label });
+      return;
+    }
+    const first = listeningQuiz.firstTry();
+    const mainStates = run.check ? null : listeningQuiz.wordStates();
+    const plan = stored ? Exam.finishTask(stored, run.taskId, first) : null;
+    const saveFailed = Boolean(plan) && !storeExamPlan(plan);
+    if (saveFailed) warnProgress();
+    const task = plan && plan.tasks.find(item => item.id === run.taskId);
+    const result = task && task.result ? task.result : Exam.applyFirstTry({ weak: {} }, first).result;
+    const reviewCount = mainStates ? mainStates.filter(state => state.wrongAttempts > 0).length : 0;
+    examLastResult = { planId: run.planId, learnerId: run.learnerId, words: run.words, mainStates, label: run.label };
+    showExamResult(plan, result, { reviewCount, label: run.label, check: run.check, saveFailed });
+  }
+
+  function showExamResult(plan, result, { review = false, reviewCount = 0, label = "", check = false, saveFailed = false } = {}) {
+    examResultTitle.textContent = review ? "복습 끝!" : check ? `${label} 결과` : `${label} 끝!`;
+    const cards = examResultView.querySelector(".stat-cards");
+    cards.hidden = review || !result;
+    const text = [];
+    if (review) text.push("틀린 단어를 모두 맞혔어요. 잘했어요!");
+    if (result && !review) {
+      document.querySelector("#exam-result-passed").textContent = `${result.passed} / ${result.total}`;
+      document.querySelector("#exam-result-spelling").textContent = result.spelling;
+      document.querySelector("#exam-result-meaning").textContent = result.meaning;
+      if (result.close) text.push(`아깝다 ${result.close}개(${check ? "틀림으로 셌어요" : "뜻을 조금 다르게 썼어요"})`);
+    }
+    if (plan) {
+      const weak = Object.keys(plan.weak).length;
+      text.push(weak ? `약한 단어 ${weak}개` : "약한 단어가 없어요");
+    }
+    if (saveFailed) text.unshift("⚠ 이번 결과를 저장하지 못했어요. 계획에는 남지 않아요");
+    document.querySelector("#exam-result-text").textContent = text.join(" · ");
+    const celebrate = document.querySelector("#exam-result-celebrate");
+    celebrate.hidden = !(plan && plan.ready && !saveFailed);
+    celebrate.textContent = plan && plan.ready && !saveFailed
+      ? `🎉 준비 완료 ✓ ${Exam.title(plan)} 단어 ${plan.keys.length}개를 듣고 철자·뜻을 맞혔어요. 시험 잘 봐요!`
+      : "";
+    const next = plan && !plan.ready ? Exam.nextTask(plan) : null;
+    document.querySelector("#exam-result-next").textContent = next
+      ? `다음: ${Exam.taskLabel(next)} (추천: ${Exam.dueText(plan, next, examToday())})`
+      : "";
+    const go = document.querySelector("#exam-result-go");
+    go.hidden = !next || reviewCount > 0;
+    go.dataset.task = next ? next.id : "";
+    const reviewButton = document.querySelector("#exam-result-review");
+    reviewButton.hidden = !reviewCount;
+    reviewButton.textContent = `틀린 ${reviewCount}개 바로 복습하기`;
+    document.querySelector("#exam-result-plan").hidden = !plan;
+    examShownPlanId = plan ? plan.id : null;
+    showView(examResultView);
+    examResultTitle.focus();
+  }
+
+  document.querySelector("#exam-result-review").addEventListener("click", () => {
+    const last = examLastResult;
+    if (!last || !last.mainStates) return;
+    selectedWords = last.words;
+    currentLog = null;
+    stageWarning = "";
+    examRun = { planId: last.planId, taskId: null, learnerId: last.learnerId, check: false, review: true, words: last.words,
+      label: last.label, plays: new Map() };
+    mode = "listeningReview";
+    gradeListeningButton.textContent = "채점하기";
+    useListeningEngine(createListeningReview(last.words, last.mainStates));
+    enterListening();
+  });
+  document.querySelector("#exam-result-go").addEventListener("click", event => {
+    if (examShownPlanId && event.currentTarget.dataset.task) startExamTask(examShownPlanId, event.currentTarget.dataset.task);
+  });
+  document.querySelector("#exam-result-plan").addEventListener("click", () => {
+    if (examShownPlanId) showExamPlan(examShownPlanId);
+  });
+  document.querySelector("#exam-result-home").addEventListener("click", showHome);
+  examCheckResultButton.addEventListener("click", () => {
+    examCheckResultButton.hidden = true;
+    if (examRun && examRun.check && listeningQuiz.isDone()) finishListening();
+  });
+  // ---------- 시험 대비 끝 ----------
 
   // ---------- 단어장 링크·QR (2026-12-11) ----------
   // 보내기: 단어장 편집 화면에서 확인한 목록으로 링크(# 뒤에 단어를 줄여 담음)와 QR을 만든다. 서버로 보내지 않는다.
