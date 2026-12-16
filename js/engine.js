@@ -2,8 +2,18 @@ function normalizeMeaning(value) {
   return value.normalize("NFC");
 }
 
+// 영어 철자 비교용 글자(2026-12-16 대표님 결정): 자리 표시 기호(~ ～ 〜 … ... ○ ◯ △ □ _ ＿)와
+// 혼자 떨어진 하이픈·줄표(- – —, 앞뒤가 빈칸이거나 맨 앞·맨 끝)를 빼고, 빈칸은 한 칸으로 맞춘다.
+// 낱말에 붙은 하이픈("well-known")·아포스트로피·글자는 그대로 본다. 화면·저장 글자는 바꾸지 않는다.
+// 기호만 있는 글자는 빼면 비므로 기호 그대로(빈칸만 정리) 비교한다. 그래야 기호뿐인 단어도 맞힐 수 있고,
+// 기호만 쓴 답은 빈 답이 아니라 오답이 된다(뜻 채점의 "기호만 쓴 답은 오답 1회"와 같다).
 function normalizeSpelling(value) {
-  return value.trim().normalize("NFC").toLowerCase();
+  const words = value.normalize("NFC").split(/\s+/).filter(piece => piece !== "");
+  const stripped = words.join(" ")
+    .replace(/(?:[~～〜…○◯△□_＿]|\.{2,})+/g, " ")
+    .split(" ")
+    .filter(piece => piece !== "" && !/^[-–—]+$/.test(piece));
+  return (stripped.length ? stripped : words).join(" ").toLowerCase();
 }
 
 // 여러 뜻: 쉼표(, ， 、)·세미콜론(;)·슬래시(/)로 나눈다. 괄호로는 나누지 않는다.

@@ -43,9 +43,23 @@ const Wordbook = (() => {
         const symbol = /[:：=→]/.exec(line);
         if (symbol && !hangul.test(line.slice(0, symbol.index))) separator = symbol;
       }
-      const split = separator ? separator.index : line.search(hangul);
+      let split = separator ? separator.index : line.search(hangul);
+      let separatorLength = separator ? separator[0].length : 0;
+      // 영어 끝의 떨어진 하이픈(2026-12-16): "take care of - - 돌보다"처럼 " - "가 이어지면 마지막 것이 구분자이고
+      // 앞의 하이픈·줄표는 영어 쪽에 남긴다. 뒤에 뜻 글자가 남을 때만 넘긴다.
+      if (separator && /^\s+[-–—]\s+$/.test(separator[0]) && separator.index === line.search(spacedDash)) {
+        let leading = /^\s+/.exec(separator[0])[0].length;
+        let next = /^[-–—](\s+)/.exec(line.slice(split + separatorLength));
+        while (next && line.slice(split + separatorLength + next[0].length).trim()) {
+          const trailing = separatorLength - leading - 1;
+          split += leading + 1;
+          separatorLength = trailing + next[0].length;
+          leading = trailing;
+          next = /^[-–—](\s+)/.exec(line.slice(split + separatorLength));
+        }
+      }
       const english = split < 0 ? clean(line) : clean(line.slice(0, split));
-      const korean = split < 0 ? "" : clean(line.slice(split + (separator?.[0].length ?? 0)));
+      const korean = split < 0 ? "" : clean(line.slice(split + separatorLength));
       return [{ line: index + 1, english, korean, separated: split >= 0 }];
     });
   }
@@ -53,7 +67,10 @@ const Wordbook = (() => {
   function formatWordLines(words) {
     return words.map(({ english, korean }, index) => {
       const prefix = lineNumber.test(english) ? `${index + 1}. ` : "";
-      const separator = spacedDash.test(english) ? "\t" : " - ";
+      // 영어에 떨어진 하이픈·줄표가 있거나(가운데·맨 앞·맨 끝) 뜻이 떨어진 하이픈·줄표로 시작하면(2026-12-16)
+      // 탭으로 나눠 두 칸이 서로 넘어가지 않게 한다
+      const loneDash = /(?:^|\s)[-–—](?:\s|$)/.test(english) || /^[-–—](?:\s|$)/.test(korean);
+      const separator = loneDash ? "\t" : " - ";
       return `${prefix}${english}${separator}${korean}`;
     }).join("\n");
   }
