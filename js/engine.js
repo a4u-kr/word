@@ -3,17 +3,35 @@ function normalizeMeaning(value) {
 }
 
 // 영어 철자 비교용 글자(2026-12-16 대표님 결정): 자리 표시 기호(~ ～ 〜 … ... ○ ◯ △ □ _ ＿)와
-// 혼자 떨어진 하이픈·줄표(- – —, 앞뒤가 빈칸이거나 맨 앞·맨 끝)를 빼고, 빈칸은 한 칸으로 맞춘다.
+// 맨 앞·맨 끝에 혼자 있는 하이픈·줄표(- – —)를 빼고, 빈칸은 한 칸으로 맞춘다.
 // 낱말에 붙은 하이픈("well-known")·아포스트로피·글자는 그대로 본다. 화면·저장 글자는 바꾸지 않는다.
 // 기호만 있는 글자는 빼면 비므로 기호 그대로(빈칸만 정리) 비교한다. 그래야 기호뿐인 단어도 맞힐 수 있고,
 // 기호만 쓴 답은 빈 답이 아니라 오답이 된다(뜻 채점의 "기호만 쓴 답은 오답 1회"와 같다).
+// 2026-12-18 대표님 결정: ① 낱말 사이 하이픈·줄표의 앞뒤 빈칸은 무시한다("heart - to - heart" = "heart-to-heart").
+// 하이픈을 아예 뺀 "heart to heart"는 오답이다. 맨 앞·맨 끝에 혼자 있는 줄표만 자리 표시로 뺀다.
+// ② 맨 끝의 . ? ! 는 무시한다("Thank you." = "thank you", "Mr" = "Mr."). 가운데 문장부호는 그대로 본다.
 function normalizeSpelling(value) {
   const words = value.normalize("NFC").split(/\s+/).filter(piece => piece !== "");
-  const stripped = words.join(" ")
+  // 글자·숫자가 하나도 없으면(기호뿐) 빈칸만 정리해 그대로 비교한다("#"≠"#!", "- -"≠"--", 동진 3차 검토)
+  if (!/[\p{L}\p{N}]/u.test(value)) return words.join(" ").toLowerCase();
+  const lone = /^[-–—]+$/;
+  const pieces = words.join(" ")
     .replace(/(?:[~～〜…○◯△□_＿]|\.{2,})+/g, " ")
     .split(" ")
-    .filter(piece => piece !== "" && !/^[-–—]+$/.test(piece));
-  return (stripped.length ? stripped : words).join(" ").toLowerCase();
+    .filter(piece => piece !== "");
+  while (pieces.length && lone.test(pieces[0])) pieces.shift();
+  while (pieces.length) {
+    const last = pieces[pieces.length - 1].replace(/[.?!？！]+$/, "");
+    if (!last || lone.test(last)) {
+      pieces.pop();
+    } else {
+      pieces[pieces.length - 1] = last;
+      break;
+    }
+  }
+  return (pieces.length ? pieces : words).join(" ")
+    .replace(/ ?([-–—]) ?/g, "$1")
+    .toLowerCase();
 }
 
 // 여러 뜻: 쉼표(, ， 、)·세미콜론(;)·슬래시(/)로 나눈다. 괄호로는 나누지 않는다.
